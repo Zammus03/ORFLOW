@@ -1,0 +1,194 @@
+import { FormEvent, useState } from "react";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "../convex/_generated/api";
+import { Id } from "../convex/_generated/dataModel";
+import { can, errorText, Me } from "./lib";
+
+type ServiceRow = { name: string; requiresAuth: boolean };
+
+export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">) => void }) {
+  const create = useMutation(api.cases.create);
+  const canAssign = can(me, "asignarMedico");
+  const medicos = useQuery(api.users.medicos, canAssign ? {} : "skip") as
+    | { userId: Id<"users">; name: string }[]
+    | undefined;
+
+  const [search, setSearch] = useState("");
+  const owners = useQuery(api.cases.searchOwners, { text: search }) as any[] | undefined;
+  const [owner, setOwner] = useState<any | null>(null);
+  const [petId, setPetId] = useState<string>("nueva");
+  const [microchip, setMicrochip] = useState<"si" | "no" | "desconocido">("desconocido");
+  const [services, setServices] = useState<ServiceRow[]>([{ name: "", requiresAuth: false }]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    const f = new FormData(e.currentTarget);
+    const s = (k: string) => String(f.get(k) ?? "").trim();
+    const n = (k: string) => (s(k) === "" ? undefined : Number(s(k)));
+    setBusy(true);
+    try {
+      const id = await create({
+        ownerId: owner?._id,
+        owner: owner
+          ? undefined
+          : { name: s("ownerName"), phone: s("phone") || undefined, email: s("email") || undefined },
+        petId: petId !== "nueva" ? (petId as Id<"pets">) : undefined,
+        pet:
+          petId !== "nueva"
+            ? undefined
+            : {
+                name: s("petName"),
+                species: s("species"),
+                breed: s("breed") || undefined,
+                ageYears: n("ageYears"),
+                ageMonths: n("ageMonths"),
+                ageApprox: f.get("ageApprox") === "on",
+                microchip,
+                microchipNumber: microchip === "si" ? s("microchipNumber") || undefined : undefined,
+              },
+        reason: s("reason"),
+        anamnesis: s("anamnesis") || undefined,
+        medicoId: (s("medicoId") || undefined) as Id<"users"> | undefined,
+        services: services.filter((r) => r.name.trim()),
+      });
+      onCreated(id);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card form" onSubmit={onSubmit}>
+      <h2>Nuevo caso</h2>
+
+      <fieldset>
+        <legend>Propietario</legend>
+        {owner ? (
+          <p>
+            <strong>{owner.name}</strong> {owner.phone && <span className="muted">· {owner.phone}</span>}{" "}
+            <button type="button" className="link" onClick={() => { setOwner(null); setPetId("nueva"); }}>
+              Cambiar
+            </button>
+          </p>
+        ) : (
+          <>
+            <label>
+              Buscar propietario registrado
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nombre" />
+            </label>
+            {owners && owners.length > 0 && (
+              <ul className="picker">
+                {owners.map((o) => (
+                  <li key={o._id}>
+                    <button type="button" onClick={() => setOwner(o)}>
+                      {o.name} <small className="muted">{o.pets.map((p: any) => p.name).join(", ")}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="muted">O regístralo nuevo:</p>
+            <div className="row">
+              <label>Nombre<input name="ownerName" required /></label>
+              <label>Teléfono / WhatsApp<input name="phone" /></label>
+              <label>Correo<input name="email" type="email" /></label>
+            </div>
+          </>
+        )}
+      </fieldset>
+
+      <fieldset>
+        <legend>Mascota</legend>
+        {owner && owner.pets.length > 0 && (
+          <label>
+            Mascota
+            <select value={petId} onChange={(e) => setPetId(e.target.value)}>
+              {owner.pets.map((p: any) => (
+                <option key={p._id} value={p._id}>{p.name} ({p.species})</option>
+              ))}
+              <option value="nueva">+ Otra mascota</option>
+            </select>
+          </label>
+        )}
+        {petId === "nueva" && (
+          <>
+            <div className="row">
+              <label>Nombre<input name="petName" required /></label>
+              <label>Especie<input name="species" required placeholder="Perro, gato…" /></label>
+              <label>Raza<input name="breed" /></label>
+            </div>
+            <div className="row">
+              <label>Años<input name="ageYears" type="number" min={0} max={40} /></label>
+              <label>Meses<input name="ageMonths" type="number" min={0} max={11} /></label>
+              <label className="check"><input name="ageApprox" type="checkbox" /> Edad aproximada</label>
+            </div>
+            <div className="row">
+              <label>
+                ¿Tiene microchip?
+                <select value={microchip} onChange={(e) => setMicrochip(e.target.value as any)}>
+                  <option value="desconocido">No se sabe</option>
+                  <option value="si">Sí</option>
+                  <option value="no">No</option>
+                </select>
+              </label>
+              {microchip === "si" && (
+                <label>Número de microchip (opcional)<input name="microchipNumber" /></label>
+              )}
+            </div>
+          </>
+        )}
+      </fieldset>
+
+      <fieldset>
+        <legend>Caso</legend>
+        <label>Motivo de consulta<input name="reason" required /></label>
+        <label>Anamnesis<textarea name="anamnesis" rows={3} /></label>
+        {canAssign && (
+          <label>
+            Médico asignado
+            <select name="medicoId" defaultValue="">
+              <option value="">Asignar después</option>
+              {medicos?.map((m) => (
+                <option key={m.userId} value={m.userId}>{m.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+      </fieldset>
+
+      <fieldset>
+        <legend>Servicios solicitados</legend>
+        {services.map((r, i) => (
+          <div className="row" key={i}>
+            <input
+              placeholder="Ej. Rayos X, hemograma, cirugía"
+              value={r.name}
+              onChange={(e) => setServices(services.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+            />
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={r.requiresAuth}
+                onChange={(e) =>
+                  setServices(services.map((x, j) => (j === i ? { ...x, requiresAuth: e.target.checked } : x)))
+                }
+              />{" "}
+              Requiere autorización del propietario
+            </label>
+          </div>
+        ))}
+        <button type="button" className="link" onClick={() => setServices([...services, { name: "", requiresAuth: false }])}>
+          + Agregar otro servicio
+        </button>
+      </fieldset>
+
+      {error && <p className="error">{error}</p>}
+      <button className="primary" disabled={busy}>Guardar caso</button>
+    </form>
+  );
+}

@@ -1,0 +1,42 @@
+{
+  "name": "orflow",
+  "version": "1.0.0",
+  "description": "Aplicacion para el funcionamiento optimo de la veterinaria",
+  "main": "index.js",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite",
+    "build": "tsc -p . && vite build",
+    "typecheck": "tsc -p convex && tsc -p ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zammus03/orflow.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Zammus03/orflow/issues"
+  },
+  "homepage": "https://github.com/Zammus03/orflow#readme",
+  "dependencies": {
+    "@auth/core": "^0.41.3",
+    "@convex-dev/auth": "^0.0.100",
+    "convex": "^1.51.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "convex-test": "^0.0.76",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
+  },
+  "type": "module"
+}

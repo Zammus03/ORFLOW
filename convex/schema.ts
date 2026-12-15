@@ -1,0 +1,100 @@
+import { defineSchema, defineTable } from "convex/server";
+import { authTables } from "@convex-dev/auth/server";
+import { v } from "convex/values";
+
+export const role = v.union(
+  v.literal("admin"),
+  v.literal("gerente"),
+  v.literal("medico"),
+  v.literal("asistente"),
+);
+
+// Autorización del propietario: independiente de si el servicio se realizó.
+export const authorization = v.union(
+  v.literal("no_requiere"),
+  v.literal("pendiente"),
+  v.literal("autorizado"),
+  v.literal("rechazado"),
+);
+
+export default defineSchema({
+  ...authTables,
+
+  // Rol y datos de trabajo de cada usuario. Un usuario sin perfil activo
+  // no puede ver nada hasta que un administrador le asigne un rol.
+  profiles: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    role: v.optional(role),
+    active: v.boolean(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_role", ["role"]),
+
+  owners: defineTable({
+    name: v.string(),
+    phone: v.optional(v.string()),
+    email: v.optional(v.string()),
+    notes: v.optional(v.string()),
+  }).searchIndex("search_name", { searchField: "name" }),
+
+  pets: defineTable({
+    ownerId: v.id("owners"),
+    name: v.string(),
+    species: v.string(),
+    breed: v.optional(v.string()),
+    ageYears: v.optional(v.number()),
+    ageMonths: v.optional(v.number()),
+    ageApprox: v.boolean(),
+    microchip: v.union(v.literal("si"), v.literal("no"), v.literal("desconocido")),
+    microchipNumber: v.optional(v.string()),
+  }).index("by_owner", ["ownerId"]),
+
+  cases: defineTable({
+    folio: v.number(),
+    petId: v.id("pets"),
+    ownerId: v.id("owners"),
+    medicoId: v.optional(v.id("users")),
+    reason: v.string(),
+    anamnesis: v.optional(v.string()),
+    status: v.union(v.literal("abierto"), v.literal("cerrado"), v.literal("archivado")),
+    createdBy: v.id("users"),
+  })
+    .index("by_status", ["status"])
+    .index("by_medico_status", ["medicoId", "status"])
+    .index("by_pet", ["petId"])
+    .index("by_folio", ["folio"]),
+
+  services: defineTable({
+    caseId: v.id("cases"),
+    name: v.string(),
+    requestedBy: v.id("users"),
+    authorization,
+    authorizationBy: v.optional(v.id("users")),
+    authorizationAt: v.optional(v.number()),
+    // Cómo llegó la respuesta del propietario (llamada, WhatsApp, firma...).
+    authorizationNote: v.optional(v.string()),
+    performed: v.boolean(),
+    performedBy: v.optional(v.id("users")),
+    performedAt: v.optional(v.number()),
+  }).index("by_case", ["caseId"]),
+
+  comments: defineTable({
+    caseId: v.id("cases"),
+    userId: v.id("users"),
+    text: v.string(),
+  }).index("by_case", ["caseId"]),
+
+  // Historial: quién cambió qué y cuándo (la fecha es _creationTime).
+  events: defineTable({
+    caseId: v.id("cases"),
+    serviceId: v.optional(v.id("services")),
+    userId: v.id("users"),
+    action: v.string(),
+  }).index("by_case", ["caseId"]),
+
+  counters: defineTable({
+    name: v.string(),
+    value: v.number(),
+  }).index("by_name", ["name"]),
+});
