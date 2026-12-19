@@ -10,6 +10,7 @@ import { NewCase } from "./NewCase";
 import { Users } from "./Users";
 import { ChangePassword } from "./ChangePassword";
 import { Report } from "./Report";
+import { Inbox } from "./Inbox";
 import { can, Me, ROLE_LABEL } from "./lib";
 
 export default function App() {
@@ -28,13 +29,13 @@ export default function App() {
   );
 }
 
-type View = { name: "cases" } | { name: "new" } | { name: "case"; id: Id<"cases"> } | { name: "users" } | { name: "password" } | { name: "report"; id: Id<"cases"> };
+type View = { name: "cases" } | { name: "new" } | { name: "case"; id: Id<"cases"> } | { name: "users" } | { name: "password" } | { name: "report"; id: Id<"cases">; reportId?: Id<"reports"> } | { name: "inbox" };
 
 function Shell() {
   const me = useQuery(api.users.me, {}) as Me | null | undefined;
   const ensureProfile = useMutation(api.users.ensureProfile);
   const { signOut } = useAuthActions();
-  const [view, setView] = useState<View>({ name: "cases" });
+  const [view, setView] = useState<View>({ name: "inbox" });
 
   useEffect(() => {
     if (me && !me.hasProfile) void ensureProfile({});
@@ -45,10 +46,15 @@ function Shell() {
   return (
     <div className="app">
       <header className="no-print">
-        <button className="brand" onClick={() => setView({ name: "cases" })}>
+        <button className="brand" onClick={() => setView({ name: "inbox" })}>
           OrFlow
         </button>
         <nav>
+          {me.role && (
+            <button onClick={() => setView({ name: "inbox" })}>
+              {me.role === "medico" ? "Mi día" : "Bandeja"}
+            </button>
+          )}
           {me.role && (
             <button onClick={() => setView({ name: "cases" })}>
               {me.role === "medico" ? "Mis pacientes" : "Casos"}
@@ -94,11 +100,14 @@ function Shell() {
             caseId={view.id}
             onBack={() => setView({ name: "cases" })}
             onOpenReport={() => setView({ name: "report", id: view.id })}
+            onPrintReport={(reportId) => setView({ name: "report", id: view.id, reportId })}
           />
         ) : view.name === "report" ? (
-          <Report caseId={view.id} onBack={() => setView({ name: "case", id: view.id })} />
+          <Report caseId={view.id} reportId={view.reportId} onBack={() => setView({ name: "case", id: view.id })} />
         ) : view.name === "users" ? (
           <Users />
+        ) : view.name === "inbox" ? (
+          <Inbox me={me} onOpen={(id) => setView({ name: "case", id })} />
         ) : (
           <CaseList me={me} onOpen={(id) => setView({ name: "case", id })} />
         )}

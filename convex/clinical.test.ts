@@ -1,14 +1,15 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
+const none = {};
 
 async function setup() {
   const t = convexTest(schema, modules);
-  const make = async (name: string, role: "gerente" | "medico") => {
+  const make = async (name: string, role: "gerente" | "medico" | "asistente") => {
     const userId = await t.run(async (ctx) => {
       const id = await ctx.db.insert("users", { name, email: `${name}@t.mx` });
       await ctx.db.insert("profiles", { userId: id, name, role, active: true });
@@ -19,68 +20,128 @@ async function setup() {
   const gerente = await make("Gerente", "gerente");
   const medico = await make("Medico", "medico");
   const otro = await make("Otro", "medico");
+  const asistente = await make("Asistente", "asistente");
   const caseId = await gerente.as.mutation(api.cases.create, {
     owner: { name: "Ana" },
-    pet: { name: "Toby", species: "Perro", ageApprox: false, microchip: "no" },
+    pet: { name: "Toby", species: "Perro", ageApprox: false, microchip: "no", sex: "macho" },
     reason: "Cojera",
     shift: "dia",
+    priority: "alta",
+    sdComments: "Revisado en San Diego, posible ligamento",
     medicoId: medico.userId,
     services: [],
   });
-  return { t, gerente, medico, otro, caseId };
+  return { t, gerente, medico, otro, asistente, caseId };
 }
 
-it("solo el médico asignado llena la parte clínica", async () => {
-  const { gerente, medico, otro, caseId } = await setup();
-  await medico.as.mutation(api.clinical.saveHistory, {
-    caseId, history: { inicio: " Hace 3 días ", vacunas: "" }, anamnesis: "Cojea de la pata trasera",
+describe("caso", () => {
+  it("lleva código OV_año_consecutivo, prioridad, estado e info de San Diego", async () => {
+    const { gerente, medico, caseId } = await setup();
+    const d = await medico.as.query(api.cases.get, { caseId });
+    expect(d.case.code).toMatch(/^OV_\d{4}_0001$/);
+    expect(d.case.priority).toBe("alta");
+    expect(d.case.clinicalStatus).toBe("pendiente");
+    expect(d.case.sdComments).toContain("San Diego");
+    expect(d.pet?.sex).toBe("macho");
+    const c2 = await gerente.as.mutation(api.cases.create, {
+      ownerId: d.owner!._id, petId: d.pet!._id, reason: "Control", shift: "dia", services: [],
+    });
+    expect((await gerente.as.query(api.cases.get, { caseId: c2 })).case.code).toMatch(/_0002$/);
   });
-  await expect(
-    otro.as.mutation(api.clinical.saveExam, { caseId, exam: { peso: "10" } }),
-  ).rejects.toThrow(/asignado/);
-  await expect(
-    gerente.as.mutation(api.clinical.saveExam, { caseId, exam: { peso: "10" } }),
-  ).rejects.toThrow(/permiso/);
-  const d = await gerente.as.query(api.cases.get, { caseId });
-  expect(d.case.history).toEqual({ inicio: "Hace 3 días" });
+
+  it("solo el médico asignado o gerencia cambian el estado clínico", async () => {
+    const { gerente, medico, otro, caseId } = await setup();
+    await medico.as.mutation(api.cases.setClinicalStatus, { caseId, clinicalStatus: "en_tratamiento" });
+    await expect(
+      otro.as.mutation(api.cases.setClinicalStatus, { caseId, clinicalStatus: "listo" }),
+    ).rejects.toThrow(/asignado/);
+    await gerente.as.mutation(api.cases.setClinicalStatus, { caseId, clinicalStatus: "hospitalizado" });
+    const inbox = await gerente.as.query(api.cases.inbox, {});
+    expect(inbox.hospitalizados.map((c: any) => c._id)).toEqual([caseId]);
+  });
+
+  it("se pueden corregir los datos del paciente", async () => {
+    const { gerente, medico, caseId } = await setup();
+    const pet = { name: "Toby", species: "Perro", ageYears: 4, ageApprox: true, microchip: "no" as const, sex: "macho" as const };
+    await expect(
+      medico.as.mutation(api.cases.updatePatient, { caseId, owner: { name: "Ana" }, pet }),
+    ).rejects.toThrow(/permiso/);
+    await gerente.as.mutation(api.cases.updatePatient, { caseId, owner: { name: "Ana Pérez", phone: "619" }, pet });
+    const d = await gerente.as.query(api.cases.get, { caseId });
+    expect(d.owner?.name).toBe("Ana Pérez");
+    expect(d.pet?.ageYears).toBe(4);
+  });
 });
 
-it("el reporte pasa por revisión de gerencia y aprobado queda fijo", async () => {
-  const { gerente, medico, caseId } = await setup();
-  await expect(medico.as.mutation(api.clinical.submitReport, { caseId })).rejects.toThrow(/hallazgos/);
-  await medico.as.mutation(api.clinical.saveExam, { caseId, exam: { hallazgos: "Dolor en rodilla" } });
-  await expect(
-    gerente.as.mutation(api.clinical.reviewReport, { caseId, decision: "aprobar" }),
-  ).rejects.toThrow(/todavía no/);
-  await medico.as.mutation(api.clinical.submitReport, { caseId });
-  await expect(
-    medico.as.mutation(api.clinical.reviewReport, { caseId, decision: "aprobar" }),
-  ).rejects.toThrow(/permiso/);
-  await gerente.as.mutation(api.clinical.reviewReport, { caseId, decision: "aprobar" });
-  await expect(
-    medico.as.mutation(api.clinical.saveExam, { caseId, exam: { hallazgos: "otra cosa" } }),
-  ).rejects.toThrow(/aprobado/);
-  await gerente.as.mutation(api.clinical.reviewReport, { caseId, decision: "reabrir", note: "Falta peso" });
-  await medico.as.mutation(api.clinical.saveExam, { caseId, exam: { hallazgos: "Dolor", peso: "12 kg" } });
-  const d = await gerente.as.query(api.cases.get, { caseId });
-  expect(d.case.reportStatus).toBe("borrador");
-  expect(d.case.reportReviewNote).toBe("Falta peso");
+describe("estudios e interconsultas", () => {
+  it("el asistente registra resultados; el estudio aparece como pendiente", async () => {
+    const { gerente, medico, asistente, otro, caseId } = await setup();
+    const studyId = await medico.as.mutation(api.studies.request, { caseId, type: "rayos_x", reason: "Rodilla" });
+    await expect(
+      otro.as.mutation(api.studies.request, { caseId, type: "laboratorio", reason: "x" }),
+    ).rejects.toThrow(/asignado/);
+    expect((await gerente.as.query(api.cases.inbox, {})).estudios[0].count).toBe(1);
+    await expect(
+      asistente.as.mutation(api.studies.update, { studyId, status: "con_resultado" }),
+    ).rejects.toThrow(/resultado/);
+    await asistente.as.mutation(api.studies.update, { studyId, status: "con_resultado", result: "Sin fractura" });
+    expect((await gerente.as.query(api.cases.inbox, {})).estudios).toHaveLength(0);
+
+    const extId = await gerente.as.mutation(api.externals.request, {
+      caseId, category: "especialista", service: "Ortopedista", provider: "Dr. López", reason: "Segunda opinión",
+    });
+    await gerente.as.mutation(api.externals.update, { externalId: extId, status: "enviado", provider: "Dr. López" });
+    const d = await medico.as.query(api.cases.get, { caseId });
+    expect(d.studies[0].result).toBe("Sin fractura");
+    expect(d.externals[0].status).toBe("enviado");
+  });
 });
 
-it("el médico sube videos; otros archivos se rechazan", async () => {
-  const { t, gerente, medico, otro, caseId } = await setup();
-  const video = await t.run((ctx) => ctx.storage.store(new Blob(["x"], { type: "video/mp4" })));
-  const pdf = await t.run((ctx) => ctx.storage.store(new Blob(["x"], { type: "application/pdf" })));
-  await expect(
-    otro.as.mutation(api.clinical.generateUploadUrl, { caseId }),
-  ).rejects.toThrow(/asignado/);
-  await medico.as.mutation(api.clinical.saveMedia, { caseId, storageId: video, description: "Marcha" });
-  await expect(
-    medico.as.mutation(api.clinical.saveMedia, { caseId, storageId: pdf, description: "" }),
-  ).rejects.toThrow(/videos o fotos/);
-  const d = await gerente.as.query(api.cases.get, { caseId });
-  expect(d.media).toHaveLength(1);
-  expect(d.media[0].description).toBe("Marcha");
-  await medico.as.mutation(api.clinical.deleteMedia, { mediaId: d.media[0]._id });
-  expect((await gerente.as.query(api.cases.get, { caseId })).media).toHaveLength(0);
+describe("recetas y reportes", () => {
+  it("la receta pide dosis, frecuencia y duración", async () => {
+    const { gerente, medico, caseId } = await setup();
+    const item = { medication: "Meloxicam", dose: "0.1 mg/kg", frequency: "c/24h", duration: "5 días" };
+    await expect(
+      medico.as.mutation(api.prescriptions.create, { caseId, items: [{ ...item, duration: "" }] }),
+    ).rejects.toThrow(/duración/);
+    await expect(gerente.as.mutation(api.prescriptions.create, { caseId, items: [item] })).rejects.toThrow(/permiso/);
+    await medico.as.mutation(api.prescriptions.create, { caseId, items: [item], indications: "Con comida" });
+    expect((await medico.as.query(api.cases.get, { caseId })).prescriptions).toHaveLength(1);
+  });
+
+  it("el reporte con video pasa por el manager y aprobado queda fijo", async () => {
+    const { t, gerente, medico, caseId } = await setup();
+    const reportId = await medico.as.mutation(api.reports.create, { caseId, type: "diagnostico", body: "" });
+    await expect(medico.as.mutation(api.reports.submit, { reportId })).rejects.toThrow(/vacío/);
+    const video = await t.run((ctx) => ctx.storage.store(new Blob(["x"], { type: "video/mp4" })));
+    await medico.as.mutation(api.clinical.saveMedia, { caseId, storageId: video, description: "Marcha", target: { reportId } });
+    await medico.as.mutation(api.reports.submit, { reportId });
+    await expect(
+      medico.as.mutation(api.reports.update, { reportId, body: "x", type: "diagnostico" }),
+    ).rejects.toThrow(/revisión/);
+    const inbox = await gerente.as.query(api.cases.inbox, {});
+    expect(inbox.reports.map((r: any) => r._id)).toEqual([reportId]);
+    await expect(medico.as.mutation(api.reports.review, { reportId, decision: "aprobar" })).rejects.toThrow(/permiso/);
+    await expect(gerente.as.mutation(api.reports.review, { reportId, decision: "devolver" })).rejects.toThrow(/corregir/);
+    await gerente.as.mutation(api.reports.review, { reportId, decision: "devolver", note: "Agrega diagnóstico" });
+    await medico.as.mutation(api.reports.update, { reportId, body: "Ruptura de ligamento", type: "diagnostico" });
+    await medico.as.mutation(api.reports.submit, { reportId });
+    await gerente.as.mutation(api.reports.review, { reportId, decision: "aprobar" });
+    const pdf = await t.run((ctx) => ctx.storage.store(new Blob(["x"], { type: "application/pdf" })));
+    await expect(
+      medico.as.mutation(api.clinical.saveMedia, { caseId, storageId: pdf, description: "", target: { reportId } }),
+    ).rejects.toThrow(/ya se envió/);
+  });
+
+  it("solo el médico asignado llena anamnesis y examen; otros archivos se rechazan", async () => {
+    const { t, gerente, medico, otro, caseId } = await setup();
+    await medico.as.mutation(api.clinical.saveHistory, { caseId, history: { inicio: " Hace 3 días ", vacunas: "" } });
+    await expect(otro.as.mutation(api.clinical.saveExam, { caseId, exam: { peso: "10" } })).rejects.toThrow(/asignado/);
+    await expect(gerente.as.mutation(api.clinical.saveExam, { caseId, exam: { peso: "10" } })).rejects.toThrow(/permiso/);
+    expect((await gerente.as.query(api.cases.get, { caseId })).case.history).toEqual({ inicio: "Hace 3 días" });
+    const zip = await t.run((ctx) => ctx.storage.store(new Blob(["x"], { type: "application/zip" })));
+    await expect(
+      medico.as.mutation(api.clinical.saveMedia, { caseId, storageId: zip, description: "", target: none }),
+    ).rejects.toThrow(/videos, fotos o PDF/);
+  });
 });

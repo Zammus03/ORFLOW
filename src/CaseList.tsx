@@ -2,10 +2,34 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { Id } from "../convex/_generated/dataModel";
-import { can, currentShift, Me, Shift, SHIFT_LABEL } from "./lib";
+import {
+  can,
+  CLINICAL_LABEL,
+  currentShift,
+  matchesCase,
+  Me,
+  PRIORITY_LABEL,
+  priorityClass,
+  Shift,
+  SHIFT_LABEL,
+} from "./lib";
 
 type Status = "abierto" | "cerrado" | "archivado";
-type Filter = "todos" | "pendientes" | "sin_medico";
+
+// Lo que cada médico necesita separar en su lista.
+const FILTERS = {
+  todos: { label: "Todos", test: () => true },
+  pendiente: { label: "Pendientes", test: (c: any) => c.clinicalStatus === "pendiente" },
+  en_tratamiento: { label: "Atendiendo", test: (c: any) => c.clinicalStatus === "en_tratamiento" },
+  estudios: { label: "Necesitan estudios", test: (c: any) => c.studiesPending > 0 },
+  autorizacion: { label: "Requieren autorización", test: (c: any) => c.servicesPendingAuth > 0 },
+  listo: { label: "Listos", test: (c: any) => c.clinicalStatus === "listo" },
+  hospitalizado: { label: "Hospitalizados", test: (c: any) => c.clinicalStatus === "hospitalizado" },
+  sin_medico: { label: "Sin médico", test: (c: any) => !c.medicoId },
+} as const;
+type Filter = keyof typeof FILTERS;
+
+const PRIORITY_ORDER = { urgente: 0, alta: 1, normal: 2, baja: 3 } as const;
 
 export function CaseList({ me, onOpen }: { me: Me; onOpen: (id: Id<"cases">) => void }) {
   const [status, setStatus] = useState<Status>("abierto");
@@ -22,16 +46,19 @@ export function CaseList({ me, onOpen }: { me: Me; onOpen: (id: Id<"cases">) => 
   const all = can(me, "verTodosLosCasos");
 
   const q = text.trim().toLowerCase();
-  const shown = (cases ?? []).filter((c) => {
-    if (filter === "pendientes" && c.servicesPendingAuth === 0) return false;
-    if (filter === "sin_medico" && c.medicoId) return false;
-    if (!q) return true;
-    return [c.petName, c.ownerName, String(c.folio), c.medicoName ?? ""].some((s) =>
-      s.toLowerCase().includes(q),
+  const searched = (cases ?? []).filter(
+    (c) =>
+      !q ||
+      matchesCase(c, q) ||
+      [c.petName, c.ownerName, c.medicoName ?? ""].some((s: string) => s.toLowerCase().includes(q)),
+  );
+  const shown = searched
+    .filter(FILTERS[filter].test)
+    .sort(
+      (a, b) =>
+        PRIORITY_ORDER[a.priority as keyof typeof PRIORITY_ORDER] -
+        PRIORITY_ORDER[b.priority as keyof typeof PRIORITY_ORDER],
     );
-  });
-  const pending = (cases ?? []).filter((c) => c.servicesPendingAuth > 0).length;
-  const unassigned = (cases ?? []).filter((c) => !c.medicoId).length;
 
   return (
     <section>
@@ -43,7 +70,7 @@ export function CaseList({ me, onOpen }: { me: Me; onOpen: (id: Id<"cases">) => 
           <option value="archivado">Archivados</option>
         </select>
         <input
-          placeholder="Buscar mascota, propietario o folio"
+          placeholder="Número de caso (ej. 1), mascota o propietario"
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
@@ -57,23 +84,13 @@ export function CaseList({ me, onOpen }: { me: Me; onOpen: (id: Id<"cases">) => 
         ))}
       </div>
       <div className="chips">
-        <button className={filter === "todos" ? "on" : ""} onClick={() => setFilter("todos")}>
-          Todos ({cases?.length ?? 0})
-        </button>
-        <button
-          className={filter === "pendientes" ? "on" : ""}
-          onClick={() => setFilter("pendientes")}
-        >
-          Con autorización pendiente ({pending})
-        </button>
-        {all && (
-          <button
-            className={filter === "sin_medico" ? "on" : ""}
-            onClick={() => setFilter("sin_medico")}
-          >
-            Sin médico ({unassigned})
-          </button>
-        )}
+        {(Object.keys(FILTERS) as Filter[])
+          .filter((f) => f !== "sin_medico" || all)
+          .map((f) => (
+            <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
+              {FILTERS[f].label} ({searched.filter(FILTERS[f].test).length})
+            </button>
+          ))}
       </div>
       {cases === undefined ? (
         <p className="muted">Cargando…</p>
@@ -83,33 +100,35 @@ export function CaseList({ me, onOpen }: { me: Me; onOpen: (id: Id<"cases">) => 
         <table>
           <thead>
             <tr>
-              <th>Folio</th>
-              <th>Turno</th>
+              <th>Caso</th>
               <th>Mascota</th>
               <th>Propietario</th>
-              <th>Motivo</th>
+              <th>Estado</th>
               {all && <th>Médico</th>}
-              <th>Servicios</th>
+              <th>Pendientes</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((c) => (
               <tr key={c._id} onClick={() => onOpen(c._id)}>
-                <td>#{c.folio}</td>
-                <td>{c.shift ? SHIFT_LABEL[c.shift as Shift] : "—"}</td>
+                <td>
+                  {c.code}
+                  <br />
+                  <small className="muted">{c.shift ? SHIFT_LABEL[c.shift as Shift] : ""}</small>
+                </td>
                 <td>
                   {c.petName} <small className="muted">{c.species}</small>
+                  {c.priority !== "normal" && (
+                    <span className={`tag ${priorityClass(c.priority)}`}>{PRIORITY_LABEL[c.priority as keyof typeof PRIORITY_LABEL]}</span>
+                  )}
                 </td>
                 <td>{c.ownerName}</td>
-                <td>{c.reason}</td>
+                <td>{CLINICAL_LABEL[c.clinicalStatus as keyof typeof CLINICAL_LABEL]}</td>
                 {all && <td>{c.medicoName ?? <span className="tag warn">Sin asignar</span>}</td>}
                 <td>
-                  {c.servicesDone}/{c.servicesTotal} hechos
-                  {c.reportStatus === "en_revision" && <span className="tag warn">Reporte por revisar</span>}
-                  {c.reportStatus === "aprobado" && <span className="tag">Reporte aprobado</span>}
-                  {c.servicesPendingAuth > 0 && (
-                    <span className="tag warn">{c.servicesPendingAuth} por autorizar</span>
-                  )}
+                  {c.servicesPendingAuth > 0 && <span className="tag warn">{c.servicesPendingAuth} por autorizar</span>}
+                  {c.studiesPending > 0 && <span className="tag warn">{c.studiesPending} estudios</span>}
+                  {c.reportsInReview > 0 && <span className="tag">{c.reportsInReview} reporte en revisión</span>}
                 </td>
               </tr>
             ))}

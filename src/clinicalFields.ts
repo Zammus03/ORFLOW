@@ -28,9 +28,3 @@ export const EXAM_FIELDS = [
   ["diagnostico", "Diagnóstico presuntivo", "long"],
   ["plan", "Plan / tratamiento", "long"],
 ] as const;
-
-export const REPORT_LABEL = {
-  borrador: "Reporte en borrador",
-  en_revision: "Reporte en revisión de gerencia",
-  aprobado: "Reporte aprobado",
-} as const;

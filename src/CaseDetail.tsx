@@ -2,19 +2,54 @@ import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { Id } from "../convex/_generated/dataModel";
-import { AUTH_LABEL, can, errorText, fmtAge, fmtDate, Me, Shift, SHIFT_LABEL } from "./lib";
+import {
+  AUTH_LABEL,
+  can,
+  CLINICAL_LABEL,
+  ClinicalStatus,
+  errorText,
+  fmtAge,
+  fmtDate,
+  Me,
+  Priority,
+  PRIORITY_LABEL,
+  priorityClass,
+  SEX_LABEL,
+  Shift,
+  SHIFT_LABEL,
+} from "./lib";
 import { sortByShift } from "./NewCase";
-import { ExamCard, HistoryCard, MediaCard, ReportBar } from "./Clinical";
+import { canEditClinical, ExamCard, HistoryCard } from "./Clinical";
+import { Attachments } from "./Attachments";
+import { canWork, ExternalsCard, PrescriptionsCard, ReportsCard, StudiesCard } from "./Work";
+import { IntakeCard } from "./Intake";
+
+type Panel = "reporte" | "receta" | "estudio" | "externo" | null;
 
 type AuthValue = keyof typeof AUTH_LABEL;
 
-export function CaseDetail({ me, caseId, onBack, onOpenReport }: { me: Me; caseId: Id<"cases">; onBack: () => void; onOpenReport: () => void }) {
+export function CaseDetail({
+  me,
+  caseId,
+  onBack,
+  onOpenReport,
+  onPrintReport,
+}: {
+  me: Me;
+  caseId: Id<"cases">;
+  onBack: () => void;
+  onOpenReport: () => void;
+  onPrintReport: (id: Id<"reports">) => void;
+}) {
   const data = useQuery(api.cases.get, { caseId }) as any | undefined;
   const medicos = useQuery(api.users.medicos, can(me, "asignarMedico") ? {} : "skip") as
     | { userId: Id<"users">; name: string; shift: string | null }[]
     | undefined;
   const assign = useMutation(api.cases.assign);
   const setShift = useMutation(api.cases.setShift);
+  const setClinicalStatus = useMutation(api.cases.setClinicalStatus);
+  const setPriority = useMutation(api.cases.setPriority);
+  const [panel, setPanel] = useState<Panel>(null);
   const setStatus = useMutation(api.cases.setStatus);
   const addService = useMutation(api.services.add);
   const setAuthorization = useMutation(api.services.setAuthorization);
@@ -40,60 +75,82 @@ export function CaseDetail({ me, caseId, onBack, onOpenReport }: { me: Me; caseI
   const open = c.status === "abierto";
   const managesAuth = can(me, "registrarAutorizacion");
 
+  const weight = c.weight ?? c.exam?.peso;
+  const panelProps = (key: Panel) => ({
+    me, c, data, run,
+    open: panel === key,
+    setOpen: (v: boolean) => setPanel(v ? key : null),
+  });
+  const go = (key: Panel, anchor: string) => {
+    setPanel(key);
+    setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+  const status = c.clinicalStatus as ClinicalStatus;
+  const mayChangeStatus = canWork(me, c, "cambiarEstadoClinico");
+
   return (
     <section className="detail">
-      <button className="link" onClick={onBack}>← Volver</button>
-      <div className="card">
+      <div className="toolbar no-print">
+        <button className="link" onClick={onBack}>← Volver</button>
+        <button className="link" onClick={onOpenReport}>Expediente completo / imprimir</button>
+      </div>
+
+      <div className="card patient">
         <div className="toolbar">
           <h2>
-            #{c.folio} · {pet?.name} <small className="muted">{pet?.species}</small>
+            {pet?.name} <small className="muted">{c.code}</small>
           </h2>
-          <span className={`tag ${open ? "ok" : ""}`}>{c.status}</span>
-          {can(me, "cambiarEstadoCaso") && (
-            <select value={c.status} onChange={(e) => run(() => setStatus({ caseId, status: e.target.value as any }))}>
-              <option value="abierto">Abierto</option>
-              <option value="cerrado">Cerrado</option>
-              <option value="archivado">Archivado</option>
-            </select>
+          <span className={`tag ${priorityClass(c.priority)}`}>Prioridad {PRIORITY_LABEL[c.priority as Priority].toLowerCase()}</span>
+          <span className="tag status">{CLINICAL_LABEL[status]}</span>
+          {!open && <span className="tag">{c.status}</span>}
+        </div>
+        <div className="facts">
+          <div><dt>Especie</dt><dd>{pet?.species}{pet?.breed ? ` · ${pet.breed}` : ""}</dd></div>
+          <div><dt>Sexo</dt><dd>{SEX_LABEL[(pet?.sex ?? "desconocido") as keyof typeof SEX_LABEL]}</dd></div>
+          <div><dt>Edad</dt><dd>{pet && fmtAge(pet)}</dd></div>
+          <div><dt>Peso</dt><dd>{weight || "Sin registrar"}</dd></div>
+          <div><dt>Propietario</dt><dd>{owner?.name}{owner?.phone ? ` · ${owner.phone}` : ""}</dd></div>
+          <div><dt>Médico</dt><dd>{c.medicoName ?? "Sin asignar"}</dd></div>
+        </div>
+
+        <div className="actions no-print">
+          {mayChangeStatus && status === "pendiente" && (
+            <button className="primary" onClick={() => run(() => setClinicalStatus({ caseId, clinicalStatus: "en_tratamiento" }))}>Iniciar tratamiento</button>
+          )}
+          {canWork(me, c, "registrarClinica") && <button onClick={() => go("reporte", "reportes")}>Subir reporte</button>}
+          {can(me, "comentar") && <button onClick={() => go(null, "notas")}>Agregar comentario</button>}
+          {canWork(me, c, "registrarClinica") && <button onClick={() => go("receta", "recetas")}>Receta</button>}
+          {canWork(me, c, "gestionarEstudios") && <button onClick={() => go("estudio", "estudios")}>Solicitar estudio</button>}
+          {canWork(me, c, "gestionarEstudios") && <button onClick={() => go("externo", "externos")}>Especialista / externo</button>}
+          {mayChangeStatus && status !== "hospitalizado" && (
+            <button onClick={() => run(() => setClinicalStatus({ caseId, clinicalStatus: "hospitalizado" }))}>Hospitalizar</button>
+          )}
+          {mayChangeStatus && status !== "listo" && status !== "pendiente" && (
+            <button onClick={() => run(() => setClinicalStatus({ caseId, clinicalStatus: "listo" }))}>Marcar listo</button>
+          )}
+          {mayChangeStatus && status === "hospitalizado" && (
+            <button onClick={() => run(() => setClinicalStatus({ caseId, clinicalStatus: "en_tratamiento" }))}>Sacar de hospitalización</button>
           )}
         </div>
-        <div className="grid">
-          <div>
-            <h3>Mascota</h3>
-            <p>{pet?.breed ?? "Raza no registrada"} · {pet && fmtAge(pet)}</p>
-            <p>
-              Microchip:{" "}
-              {pet?.microchip === "si" ? `Sí${pet.microchipNumber ? ` (${pet.microchipNumber})` : ""}` : pet?.microchip === "no" ? "No" : "No se sabe"}
-            </p>
-          </div>
-          <div>
-            <h3>Propietario</h3>
-            <p>{owner?.name}</p>
-            <p className="muted">{[owner?.phone, owner?.email].filter(Boolean).join(" · ")}</p>
-          </div>
-          <div>
-            <h3>Turno</h3>
-            {can(me, "asignarMedico") ? (
-              <select
-                value={c.shift ?? ""}
-                onChange={(e) => run(() => setShift({ caseId, shift: e.target.value as Shift }))}
-              >
-                {!c.shift && <option value="">Sin turno</option>}
-                <option value="dia">{SHIFT_LABEL.dia}</option>
-                <option value="noche">{SHIFT_LABEL.noche}</option>
-              </select>
-            ) : (
-              <p>{c.shift ? SHIFT_LABEL[c.shift as Shift] : "Sin turno"}</p>
-            )}
-          </div>
-          <div>
-            <h3>Médico</h3>
-            {can(me, "asignarMedico") ? (
+      </div>
+
+      {error && <p className="error">{error}</p>}
+
+      <IntakeCard me={me} c={c} pet={pet} owner={owner} run={run} />
+
+      {can(me, "asignarMedico") || can(me, "cambiarEstadoCaso") || mayChangeStatus ? (
+        <div className="card no-print">
+          <h3>Asignación</h3>
+          <div className="grid">
+            <label>
+              Médico
               <select
                 value={c.medicoId ?? ""}
+                disabled={!can(me, "asignarMedico")}
                 onChange={(e) => run(() => assign({ caseId, medicoId: (e.target.value || undefined) as Id<"users"> | undefined }))}
               >
                 <option value="">Sin asignar</option>
+                {c.medicoId && !medicos?.some((m) => m.userId === c.medicoId) && <option value={c.medicoId}>{c.medicoName}</option>}
                 {sortByShift(medicos, c.shift).map((m) => (
                   <option key={m.userId} value={m.userId}>
                     {m.name}
@@ -101,24 +158,50 @@ export function CaseDetail({ me, caseId, onBack, onOpenReport }: { me: Me; caseI
                   </option>
                 ))}
               </select>
-            ) : (
-              <p>{c.medicoName ?? "Sin asignar"}</p>
-            )}
+            </label>
+            <label>
+              Turno
+              <select
+                value={c.shift ?? ""}
+                disabled={!can(me, "asignarMedico")}
+                onChange={(e) => run(() => setShift({ caseId, shift: e.target.value as Shift }))}
+              >
+                {!c.shift && <option value="">Sin turno</option>}
+                <option value="dia">{SHIFT_LABEL.dia}</option>
+                <option value="noche">{SHIFT_LABEL.noche}</option>
+              </select>
+            </label>
+            <label>
+              Prioridad
+              <select
+                value={c.priority}
+                disabled={!mayChangeStatus}
+                onChange={(e) => run(() => setPriority({ caseId, priority: e.target.value as Priority }))}
+              >
+                {Object.entries(PRIORITY_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+            <label>
+              Estado del caso
+              <select
+                value={c.status}
+                disabled={!can(me, "cambiarEstadoCaso")}
+                onChange={(e) => run(() => setStatus({ caseId, status: e.target.value as any }))}
+              >
+                <option value="abierto">Abierto</option>
+                <option value="cerrado">Cerrado</option>
+                <option value="archivado">Archivado</option>
+              </select>
+            </label>
           </div>
         </div>
-        <h3>Motivo</h3>
-        <p>{c.reason}</p>
-      </div>
+      ) : null}
 
-      {error && <p className="error">{error}</p>}
-
-      <ReportBar me={me} c={c} run={run} onOpenReport={onOpenReport} />
-      <HistoryCard me={me} c={c} run={run} />
-      <ExamCard me={me} c={c} run={run} />
-      <MediaCard me={me} c={c} media={media} run={run} />
+      <ReportsCard {...panelProps("reporte")} onPrint={onPrintReport} />
+      <StudiesCard {...panelProps("estudio")} />
 
       <div className="card">
-        <h3>Servicios</h3>
+        <h3>Servicios y autorizaciones</h3>
         {services.length === 0 && <p className="muted">Sin servicios.</p>}
         <ul className="services">
           {services.map((s: any) => {
@@ -187,7 +270,19 @@ export function CaseDetail({ me, caseId, onBack, onOpenReport }: { me: Me; caseI
         )}
       </div>
 
+      <PrescriptionsCard {...panelProps("receta")} />
+      <ExternalsCard {...panelProps("externo")} />
+      <HistoryCard me={me} c={c} run={run} />
+      <ExamCard me={me} c={c} run={run} />
       <div className="card">
+        <h3>Videos y fotos del caso</h3>
+        <Attachments caseId={caseId} media={media} target={{}} editable={canEditClinical(me, c)} />
+        {!media.some((m: any) => !m.studyId && !m.externalId && !m.reportId) && !canEditClinical(me, c) && (
+          <p className="muted">Sin archivos sueltos. Los de estudios y reportes están en su sección.</p>
+        )}
+      </div>
+
+      <div className="card" id="notas">
         <h3>Notas de evolución</h3>
         <p className="muted small">Todo lo que se anote aquí aparece en el reporte final.</p>
         {comments.map((m: any) => (

@@ -44,6 +44,7 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
                 name: s("petName"),
                 species: s("species"),
                 breed: s("breed") || undefined,
+                sex: s("sex") as "macho" | "hembra" | "desconocido",
                 ageYears: n("ageYears"),
                 ageMonths: n("ageMonths"),
                 ageApprox: f.get("ageApprox") === "on",
@@ -54,6 +55,10 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
         anamnesis: s("anamnesis") || undefined,
         medicoId: (s("medicoId") || undefined) as Id<"users"> | undefined,
         shift,
+        priority: s("priority") as any,
+        weight: s("weight") || undefined,
+        sdComments: s("sdComments") || undefined,
+        sdInfo: s("sdInfo") || undefined,
         services: services.filter((r) => r.name.trim()),
       });
       onCreated(id);
@@ -123,6 +128,14 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
               <label>Nombre<input name="petName" required /></label>
               <label>Especie<input name="species" required placeholder="Perro, gato…" /></label>
               <label>Raza<input name="breed" /></label>
+              <label>
+                Sexo
+                <select name="sex" defaultValue="desconocido">
+                  <option value="macho">Macho</option>
+                  <option value="hembra">Hembra</option>
+                  <option value="desconocido">Sin registrar</option>
+                </select>
+              </label>
             </div>
             <div className="row">
               <label>Años<input name="ageYears" type="number" min={0} max={40} /></label>
@@ -155,8 +168,30 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
             <option value="noche">{SHIFT_LABEL.noche}</option>
           </select>
         </label>
+        <div className="row">
+          <label>
+            Prioridad
+            <select name="priority" defaultValue="normal">
+              <option value="baja">Baja</option>
+              <option value="normal">Normal</option>
+              <option value="alta">Alta</option>
+              <option value="urgente">Urgente</option>
+            </select>
+          </label>
+          <label>Peso al ingreso<input name="weight" placeholder="ej. 12.5 kg" /></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Información de San Diego</legend>
         <label>Motivo de consulta<input name="reason" required /></label>
-        <label>Lo que cuenta el propietario (opcional, el médico completa la anamnesis después)<textarea name="anamnesis" rows={3} /></label>
+        <label>Anamnesis<textarea name="anamnesis" rows={3} /></label>
+        <label>Comentarios del médico de San Diego<textarea name="sdComments" rows={3} /></label>
+        <label>Información relevante recibida<textarea name="sdInfo" rows={2} /></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Asignación</legend>
         {canAssign && (
           <label>
             Médico asignado

@@ -11,6 +11,9 @@ export type Permission =
   | "comentar"
   | "registrarClinica"
   | "revisarReporte"
+  | "cambiarEstadoClinico"
+  | "gestionarEstudios"
+  | "editarIngreso"
   | "cambiarEstadoCaso"
   | "administrarUsuarios";
 
@@ -78,4 +81,72 @@ export function fmtAge(p: { ageYears?: number; ageMonths?: number; ageApprox: bo
   if (p.ageMonths) parts.push(`${p.ageMonths} mes${p.ageMonths === 1 ? "" : "es"}`);
   if (!parts.length) return "Edad no registrada";
   return (p.ageApprox ? "≈ " : "") + parts.join(" ");
+}
+
+export const CLINICAL_LABEL = {
+  pendiente: "Pendiente",
+  en_tratamiento: "En tratamiento",
+  hospitalizado: "Hospitalizado",
+  listo: "Listo",
+} as const;
+export type ClinicalStatus = keyof typeof CLINICAL_LABEL;
+
+export const PRIORITY_LABEL = { baja: "Baja", normal: "Normal", alta: "Alta", urgente: "Urgente" } as const;
+export type Priority = keyof typeof PRIORITY_LABEL;
+
+export const SEX_LABEL = { macho: "Macho", hembra: "Hembra", desconocido: "Sin registrar" } as const;
+
+export const STUDY_LABEL = {
+  laboratorio: "Laboratorio",
+  rayos_x: "Rayos X",
+  ultrasonido: "Ultrasonido",
+  mri: "MRI",
+  externo: "Estudio externo",
+  especializado: "Estudio especializado",
+} as const;
+export const STUDY_STATUS_LABEL = {
+  solicitado: "Solicitado",
+  en_proceso: "En proceso",
+  con_resultado: "Con resultado",
+  cancelado: "Cancelado",
+} as const;
+
+export const EXTERNAL_CATEGORY_LABEL = {
+  especialista: "Especialista",
+  estudio_externo: "Estudio externo",
+  otro: "Otro servicio",
+} as const;
+export const EXTERNAL_STATUS_LABEL = {
+  solicitado: "Solicitado",
+  enviado: "Enviado / en curso",
+  con_resultado: "Con resultado",
+  cancelado: "Cancelado",
+} as const;
+
+export const REPORT_TYPE_LABEL = {
+  diagnostico: "Diagnóstico",
+  evolucion: "Evolución",
+  hospitalizacion: "Hospitalización",
+  resultado_estudio: "Resultado de estudio",
+  procedimiento: "Procedimiento",
+  seguimiento: "Seguimiento",
+  general: "Reporte general",
+} as const;
+export const REVIEW_LABEL = {
+  borrador: "Borrador",
+  en_revision: "En revisión del manager",
+  aprobado: "Aprobado",
+  devuelto: "Devuelto para corregir",
+} as const;
+
+/** "1", "0001" u "OV_2026_0001" encuentran el mismo caso. */
+export function matchesCase(c: { code: string; folio: number }, q: string) {
+  const t = q.trim().toLowerCase();
+  if (!t) return true;
+  if (/^\d+$/.test(t)) return c.folio === Number(t);
+  return c.code.toLowerCase().includes(t);
+}
+
+export function priorityClass(p: string) {
+  return p === "urgente" ? "bad" : p === "alta" ? "warn" : "";
 }

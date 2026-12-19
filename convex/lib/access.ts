@@ -19,8 +19,14 @@ export const PERMISSIONS = {
   registrarAutorizacion: ["admin", "gerente"],
   marcarRealizado: ["admin", "medico"],
   comentar: ["admin", "gerente", "medico", "asistente"],
-  // Anamnesis, examen físico, videos y enviar el reporte a revisión.
+  // Anamnesis, examen físico, recetas y reportes.
   registrarClinica: ["admin", "medico"],
+  // Iniciar tratamiento, hospitalizar, marcar listo, prioridad.
+  cambiarEstadoClinico: ["admin", "gerente", "medico"],
+  // Solicitar estudios e interconsultas, registrar resultados y adjuntar archivos.
+  gestionarEstudios: ["admin", "gerente", "medico", "asistente"],
+  // Información de San Diego.
+  editarIngreso: ["admin", "gerente", "asistente"],
   revisarReporte: ["admin", "gerente"],
   cambiarEstadoCaso: ["admin", "gerente"],
   administrarUsuarios: ["admin"],
@@ -81,4 +87,32 @@ export async function logEvent(
   serviceId?: Id<"services">,
 ) {
   await ctx.db.insert("events", { caseId, serviceId, userId: actor.userId, action });
+}
+
+/**
+ * Para trabajar un caso: el permiso y, si es médico, que sea su caso.
+ * Gerencia y asistentes pueden trabajar cualquier caso según su permiso.
+ */
+export async function requireCaseWork(
+  ctx: MutationCtx,
+  caseId: Id<"cases">,
+  permission: Permission,
+): Promise<{ actor: Actor; c: Doc<"cases"> }> {
+  const actor = await requirePermission(ctx, permission);
+  const c = await requireCaseAccess(ctx, actor, caseId);
+  if (actor.role === "medico" && c.medicoId !== actor.userId) {
+    throw new ConvexError("Este caso no está asignado a ti.");
+  }
+  return { actor, c };
+}
+
+/** Año en la hora de Tijuana, para el código del caso. */
+export function clinicYear(now = Date.now()): number {
+  return Number(
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/Tijuana", year: "numeric" }).format(now),
+  );
+}
+
+export function caseCode(year: number, folio: number) {
+  return `OV_${year}_${String(folio).padStart(4, "0")}`;
 }

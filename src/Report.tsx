@@ -1,17 +1,30 @@
 import { useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { Id } from "../convex/_generated/dataModel";
-import { EXAM_FIELDS, HISTORY_FIELDS, REPORT_LABEL } from "./clinicalFields";
-import { AUTH_LABEL, fmtAge, fmtDate } from "./lib";
+import { EXAM_FIELDS, HISTORY_FIELDS } from "./clinicalFields";
+import {
+  AUTH_LABEL,
+  CLINICAL_LABEL,
+  EXTERNAL_STATUS_LABEL,
+  fmtAge,
+  fmtDate,
+  PRIORITY_LABEL,
+  REPORT_TYPE_LABEL,
+  REVIEW_LABEL,
+  SEX_LABEL,
+  STUDY_LABEL,
+  STUDY_STATUS_LABEL,
+} from "./lib";
 
-/** Reporte del caso listo para imprimir o guardar como PDF desde el navegador. */
-export function Report({ caseId, onBack }: { caseId: Id<"cases">; onBack: () => void }) {
+/**
+ * Para imprimir o guardar como PDF desde el navegador: un reporte suelto (lo
+ * que se comparte con el propietario) o el expediente completo del caso.
+ */
+export function Report({ caseId, reportId, onBack }: { caseId: Id<"cases">; reportId?: Id<"reports">; onBack: () => void }) {
   const data = useQuery(api.cases.get, { caseId }) as any;
   if (data === undefined) return <p className="muted">Cargando…</p>;
-  const { case: c, pet, owner, services, comments, media } = data;
-  const h = c.history ?? {};
-  const x = c.exam ?? {};
-  const status: keyof typeof REPORT_LABEL = c.reportStatus ?? "borrador";
+  const { case: c, media } = data;
+  const report = reportId ? data.reports.find((r: any) => r._id === reportId) : null;
 
   return (
     <article className="report">
@@ -19,53 +32,139 @@ export function Report({ caseId, onBack }: { caseId: Id<"cases">; onBack: () => 
         <button className="link" onClick={onBack}>← Volver al caso</button>
         <button className="primary" onClick={() => window.print()}>Imprimir / guardar PDF</button>
       </div>
-      <header>
-        <h1>Reporte clínico · Caso #{c.folio}</h1>
-        <p>
-          {REPORT_LABEL[status]}
-          {status === "aprobado" && c.reportReviewedByName && ` por ${c.reportReviewedByName}, ${fmtDate(c.reportReviewedAt)}`}
-        </p>
-        {status !== "aprobado" && <p className="warn-text">Borrador: no compartir con el propietario hasta que gerencia lo apruebe.</p>}
-      </header>
+      {report ? (
+        <>
+          <header>
+            <h1>{REPORT_TYPE_LABEL[report.type as keyof typeof REPORT_TYPE_LABEL]} · {c.code}</h1>
+            <p>
+              {report.authorName}, {fmtDate(report._creationTime)} ·{" "}
+              {REVIEW_LABEL[report.status as keyof typeof REVIEW_LABEL]}
+              {report.status === "aprobado" && report.reviewedByName && ` por ${report.reviewedByName}`}
+            </p>
+            {report.status !== "aprobado" && (
+              <p className="warn-text">Borrador: no compartir con el propietario hasta que el manager lo apruebe.</p>
+            )}
+          </header>
+          <PatientBlock data={data} />
+          {report.body && <section><h2>Reporte</h2><p className="pre">{report.body}</p></section>}
+          <FileList media={media.filter((m: any) => m.reportId === report._id)} />
+        </>
+      ) : (
+        <>
+          <header>
+            <h1>Expediente clínico · {c.code}</h1>
+            <p>
+              Estado: {CLINICAL_LABEL[c.clinicalStatus as keyof typeof CLINICAL_LABEL]} · Prioridad{" "}
+              {PRIORITY_LABEL[c.priority as keyof typeof PRIORITY_LABEL].toLowerCase()} · Ingreso {fmtDate(c._creationTime)}
+            </p>
+            <p className="warn-text">Documento interno. Al propietario se le comparten los reportes aprobados.</p>
+          </header>
+          <PatientBlock data={data} />
+          <FullRecord data={data} />
+        </>
+      )}
+    </article>
+  );
+}
 
-      <section className="two">
-        <div>
-          <h2>Paciente</h2>
-          <p><strong>{pet?.name}</strong> · {pet?.species}{pet?.breed ? ` · ${pet.breed}` : ""}</p>
-          <p>{pet && fmtAge(pet)}</p>
-          <p>Microchip: {pet?.microchip === "si" ? `Sí${pet.microchipNumber ? ` (${pet.microchipNumber})` : ""}` : pet?.microchip === "no" ? "No" : "No se sabe"}</p>
-        </div>
-        <div>
-          <h2>Propietario</h2>
-          <p>{owner?.name}</p>
-          <p>{[owner?.phone, owner?.email].filter(Boolean).join(" · ")}</p>
-          <p>Médico: {c.medicoName ?? "Sin asignar"} · Ingreso: {fmtDate(c._creationTime)}</p>
-        </div>
-      </section>
+function PatientBlock({ data }: { data: any }) {
+  const { case: c, pet, owner } = data;
+  return (
+    <section className="two">
+      <div>
+        <h2>Paciente</h2>
+        <p><strong>{pet?.name}</strong> · {pet?.species}{pet?.breed ? ` · ${pet.breed}` : ""} · {SEX_LABEL[(pet?.sex ?? "desconocido") as keyof typeof SEX_LABEL]}</p>
+        <p>{pet && fmtAge(pet)} · Peso: {c.weight ?? c.exam?.peso ?? "sin registrar"}</p>
+      </div>
+      <div>
+        <h2>Propietario</h2>
+        <p>{owner?.name}</p>
+        <p>{[owner?.phone, owner?.email].filter(Boolean).join(" · ")}</p>
+        <p>Médico: {c.medicoName ?? "Sin asignar"}</p>
+      </div>
+    </section>
+  );
+}
 
+function FileList({ media }: { media: any[] }) {
+  if (!media.length) return null;
+  return (
+    <section>
+      <h2>Archivos</h2>
+      <ul>
+        {media.map((m: any) => (
+          <li key={m._id}>
+            {m.contentType.startsWith("video/") ? "Video" : m.contentType.startsWith("image/") ? "Foto" : "PDF"}:{" "}
+            {m.description || "sin descripción"} ({fmtDate(m._creationTime)})
+            {m.url && <> · <a className="no-print" href={m.url} target="_blank" rel="noreferrer">abrir</a></>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function FullRecord({ data }: { data: any }) {
+  const { case: c, services, comments, studies, externals, prescriptions, reports, media } = data;
+  const h = c.history ?? {};
+  const x = c.exam ?? {};
+  return (
+    <>
       <section>
-        <h2>Motivo de consulta</h2>
-        <p>{c.reason}</p>
-      </section>
-
-      <section>
-        <h2>Anamnesis</h2>
+        <h2>Información de San Diego</h2>
         <dl>
-          {HISTORY_FIELDS.filter(([k]) => h[k]).map(([k, label]) => (
-            <div key={k}><dt>{label}</dt><dd className="pre">{h[k]}</dd></div>
-          ))}
-          {c.anamnesis && <div><dt>Notas generales</dt><dd className="pre">{c.anamnesis}</dd></div>}
+          <div><dt>Motivo de consulta</dt><dd className="pre">{c.reason}</dd></div>
+          {c.anamnesis && <div><dt>Anamnesis</dt><dd className="pre">{c.anamnesis}</dd></div>}
+          {c.sdComments && <div><dt>Comentarios del médico de San Diego</dt><dd className="pre">{c.sdComments}</dd></div>}
+          {c.sdInfo && <div><dt>Información relevante</dt><dd className="pre">{c.sdInfo}</dd></div>}
         </dl>
       </section>
 
-      <section>
-        <h2>Examen físico</h2>
-        <dl>
-          {EXAM_FIELDS.filter(([k]) => x[k]).map(([k, label]) => (
-            <div key={k}><dt>{label}</dt><dd className="pre">{x[k]}</dd></div>
+      {HISTORY_FIELDS.some(([k]) => h[k]) && (
+        <section>
+          <h2>Anamnesis del médico</h2>
+          <dl>
+            {HISTORY_FIELDS.filter(([k]) => h[k]).map(([k, label]) => (
+              <div key={k}><dt>{label}</dt><dd className="pre">{h[k]}</dd></div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      {EXAM_FIELDS.some(([k]) => x[k]) && (
+        <section>
+          <h2>Examen físico</h2>
+          <dl>
+            {EXAM_FIELDS.filter(([k]) => x[k]).map(([k, label]) => (
+              <div key={k}><dt>{label}</dt><dd className="pre">{x[k]}</dd></div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      {studies.length > 0 && (
+        <section>
+          <h2>Estudios</h2>
+          {studies.map((s: any) => (
+            <p key={s._id}>
+              <strong>{STUDY_LABEL[s.type as keyof typeof STUDY_LABEL]}</strong> ({STUDY_STATUS_LABEL[s.status as keyof typeof STUDY_STATUS_LABEL]}, {fmtDate(s._creationTime)}, pidió {s.requestedByName}): {s.reason}
+              {s.result && <><br /><span className="pre">Resultado: {s.result}</span></>}
+            </p>
           ))}
-        </dl>
-      </section>
+        </section>
+      )}
+
+      {externals.length > 0 && (
+        <section>
+          <h2>Servicios externos e interconsultas</h2>
+          {externals.map((e: any) => (
+            <p key={e._id}>
+              <strong>{e.service}</strong>{e.provider ? ` con ${e.provider}` : ""} ({EXTERNAL_STATUS_LABEL[e.status as keyof typeof EXTERNAL_STATUS_LABEL]}): {e.reason}
+              {e.result && <><br /><span className="pre">Resultado: {e.result}</span></>}
+            </p>
+          ))}
+        </section>
+      )}
 
       {services.length > 0 && (
         <section>
@@ -85,6 +184,35 @@ export function Report({ caseId, onBack }: { caseId: Id<"cases">; onBack: () => 
         </section>
       )}
 
+      {prescriptions.length > 0 && (
+        <section>
+          <h2>Recetas</h2>
+          {prescriptions.map((p: any) => (
+            <div key={p._id}>
+              <small>{fmtDate(p._creationTime)} · {p.authorIdName}</small>
+              <ul>
+                {p.items.map((it: any, i: number) => (
+                  <li key={i}>{it.medication} {it.dose}, {it.frequency}, {it.duration}{it.route ? ` (${it.route})` : ""}</li>
+                ))}
+              </ul>
+              {p.indications && <p className="pre">{p.indications}</p>}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {reports.length > 0 && (
+        <section>
+          <h2>Reportes</h2>
+          {reports.map((r: any) => (
+            <p key={r._id}>
+              <strong>{REPORT_TYPE_LABEL[r.type as keyof typeof REPORT_TYPE_LABEL]}</strong> · {r.authorName}, {fmtDate(r._creationTime)} · {REVIEW_LABEL[r.status as keyof typeof REVIEW_LABEL]}
+              {r.body && <><br /><span className="pre">{r.body}</span></>}
+            </p>
+          ))}
+        </section>
+      )}
+
       {comments.length > 0 && (
         <section>
           <h2>Notas de evolución</h2>
@@ -98,19 +226,7 @@ export function Report({ caseId, onBack }: { caseId: Id<"cases">; onBack: () => 
         </section>
       )}
 
-      {media.length > 0 && (
-        <section>
-          <h2>Videos y fotos</h2>
-          <ul>
-            {media.map((m: any) => (
-              <li key={m._id}>
-                {m.contentType.startsWith("video/") ? "Video" : "Foto"}: {m.description || "sin descripción"} ({fmtDate(m._creationTime)})
-                {m.url && <> · <a className="no-print" href={m.url} target="_blank" rel="noreferrer">abrir</a></>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </article>
+      <FileList media={media} />
+    </>
   );
 }

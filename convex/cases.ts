@@ -3,12 +3,15 @@ import { mutation, query, QueryCtx } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
 import {
   can,
+  caseCode,
+  clinicYear,
   logEvent,
+  requireCaseWork,
   requireActor,
   requireCaseAccess,
   requirePermission,
 } from "./lib/access";
-import { shift } from "./schema";
+import { clinicalStatus, priority, sex, shift } from "./schema";
 
 const SHIFT_LABEL = { dia: "día", noche: "noche" } as const;
 
@@ -23,14 +26,26 @@ async function nameOf(ctx: QueryCtx, userId: Id<"users"> | undefined) {
   return p?.name ?? "Usuario";
 }
 
+export function displayCode(c: Doc<"cases">) {
+  return c.code ?? caseCode(clinicYear(c._creationTime), c.folio);
+}
+
 async function summarize(ctx: QueryCtx, c: Doc<"cases">) {
-  const [pet, owner, services] = await Promise.all([
+  const [pet, owner, services, studies, reports] = await Promise.all([
     ctx.db.get(c.petId),
     ctx.db.get(c.ownerId),
     ctx.db.query("services").withIndex("by_case", (q) => q.eq("caseId", c._id)).collect(),
+    ctx.db.query("studies").withIndex("by_case", (q) => q.eq("caseId", c._id)).collect(),
+    ctx.db.query("reports").withIndex("by_case", (q) => q.eq("caseId", c._id)).collect(),
   ]);
   return {
     ...c,
+    code: displayCode(c),
+    clinicalStatus: c.clinicalStatus ?? "pendiente",
+    priority: c.priority ?? "normal",
+    sex: pet?.sex ?? "desconocido",
+    studiesPending: studies.filter((s) => s.status === "solicitado" || s.status === "en_proceso").length,
+    reportsInReview: reports.filter((r) => r.status === "en_revision").length,
     petName: pet?.name ?? "",
     species: pet?.species ?? "",
     ownerName: owner?.name ?? "",
@@ -72,20 +87,41 @@ export const get = query({
   handler: async (ctx, { caseId }) => {
     const actor = await requireActor(ctx);
     const c = await requireCaseAccess(ctx, actor, caseId);
-    const [pet, owner, services, comments, events, media] = await Promise.all([
+    const [pet, owner, services, comments, events, media, studies, externals, prescriptions, reports] = await Promise.all([
       ctx.db.get(c.petId),
       ctx.db.get(c.ownerId),
       ctx.db.query("services").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
       ctx.db.query("comments").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
       ctx.db.query("events").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
       ctx.db.query("media").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
+      ctx.db.query("studies").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
+      ctx.db.query("externals").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
+      ctx.db.query("prescriptions").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
+      ctx.db.query("reports").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
     ]);
+    const withName = async <T extends Record<string, any>>(doc: T, key: keyof T & string) => ({
+      ...doc,
+      [`${key}Name`]: await nameOf(ctx, doc[key]),
+    });
     return {
       case: {
         ...c,
+        code: displayCode(c),
+        clinicalStatus: c.clinicalStatus ?? "pendiente",
+        priority: c.priority ?? "normal",
         medicoName: await nameOf(ctx, c.medicoId),
         reportReviewedByName: await nameOf(ctx, c.reportReviewedBy),
       },
+      studies: await Promise.all(studies.map((x) => withName(x, "requestedBy"))),
+      externals: await Promise.all(externals.map((x) => withName(x, "requestedBy"))),
+      prescriptions: await Promise.all(prescriptions.map((x) => withName(x, "authorId"))),
+      reports: await Promise.all(
+        reports.map(async (r) => ({
+          ...r,
+          authorName: await nameOf(ctx, r.authorId),
+          reviewedByName: await nameOf(ctx, r.reviewedBy),
+        })),
+      ),
       media: await Promise.all(
         media.map(async (m) => ({
           ...m,
@@ -149,6 +185,7 @@ const newPet = v.object({
   ageApprox: v.boolean(),
   microchip: v.union(v.literal("si"), v.literal("no"), v.literal("desconocido")),
   microchipNumber: v.optional(v.string()),
+  sex: v.optional(sex),
 });
 
 /**
@@ -165,6 +202,10 @@ export const create = mutation({
     anamnesis: v.optional(v.string()),
     medicoId: v.optional(v.id("users")),
     shift,
+    priority: v.optional(priority),
+    weight: v.optional(v.string()),
+    sdComments: v.optional(v.string()),
+    sdInfo: v.optional(v.string()),
     services: v.array(v.object({ name: v.string(), requiresAuth: v.boolean() })),
   },
   handler: async (ctx, args) => {
@@ -198,13 +239,17 @@ export const create = mutation({
 
     if (args.medicoId) await assertMedico(ctx, args.medicoId);
 
+    // El consecutivo vuelve a 1 cada año: OV_2026_0001, OV_2027_0001...
+    const year = clinicYear();
     const counter = await ctx.db
       .query("counters")
       .withIndex("by_name", (q) => q.eq("name", "folio"))
       .unique();
-    const folio = (counter?.value ?? 0) + 1;
-    if (counter) await ctx.db.patch(counter._id, { value: folio });
-    else await ctx.db.insert("counters", { name: "folio", value: folio });
+    const sameYear = counter && (counter.year ?? year) === year;
+    const folio = (sameYear ? counter.value : 0) + 1;
+    if (counter) await ctx.db.patch(counter._id, { value: folio, year });
+    else await ctx.db.insert("counters", { name: "folio", value: folio, year });
+    const code = caseCode(year, folio);
 
     const caseId = await ctx.db.insert("cases", {
       folio,
@@ -212,12 +257,18 @@ export const create = mutation({
       ownerId,
       medicoId: args.medicoId,
       shift: args.shift,
+      code,
+      priority: args.priority ?? "normal",
+      clinicalStatus: "pendiente",
+      weight: args.weight?.trim() || undefined,
+      sdComments: args.sdComments?.trim() || undefined,
+      sdInfo: args.sdInfo?.trim() || undefined,
       reason: args.reason.trim(),
       anamnesis: args.anamnesis?.trim() || undefined,
       status: "abierto",
       createdBy: actor.userId,
     });
-    await logEvent(ctx, actor, caseId, `Creó el caso #${folio} (turno de ${SHIFT_LABEL[args.shift]})`);
+    await logEvent(ctx, actor, caseId, `Creó el caso ${code} (turno de ${SHIFT_LABEL[args.shift]})`);
 
     for (const s of args.services) {
       if (!s.name.trim()) continue;
@@ -256,6 +307,131 @@ export const assign = mutation({
     if (medicoId) label = `Asignó el caso a ${(await assertMedico(ctx, medicoId)).name}`;
     await ctx.db.patch(caseId, { medicoId });
     await logEvent(ctx, actor, caseId, label);
+  },
+});
+
+/** Iniciar tratamiento, hospitalizar, marcar listo. */
+export const setClinicalStatus = mutation({
+  args: { caseId: v.id("cases"), clinicalStatus },
+  handler: async (ctx, args) => {
+    const { actor, c } = await requireCaseWork(ctx, args.caseId, "cambiarEstadoClinico");
+    if (c.status !== "abierto") throw new ConvexError("El caso no está abierto.");
+    if ((c.clinicalStatus ?? "pendiente") === args.clinicalStatus) return;
+    await ctx.db.patch(c._id, { clinicalStatus: args.clinicalStatus });
+    const label = {
+      pendiente: "Regresó el caso a pendiente",
+      en_tratamiento: "Inició tratamiento",
+      hospitalizado: "Hospitalizó al paciente",
+      listo: "Marcó al paciente como listo",
+    }[args.clinicalStatus];
+    await logEvent(ctx, actor, c._id, label);
+  },
+});
+
+export const setPriority = mutation({
+  args: { caseId: v.id("cases"), priority },
+  handler: async (ctx, args) => {
+    const { actor, c } = await requireCaseWork(ctx, args.caseId, "cambiarEstadoClinico");
+    await ctx.db.patch(c._id, { priority: args.priority });
+    await logEvent(ctx, actor, c._id, `Cambió la prioridad a ${args.priority}`);
+  },
+});
+
+/** Datos de ingreso y lo que mandó San Diego. */
+export const updateIntake = mutation({
+  args: {
+    caseId: v.id("cases"),
+    reason: v.string(),
+    anamnesis: v.optional(v.string()),
+    sdComments: v.optional(v.string()),
+    sdInfo: v.optional(v.string()),
+    weight: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const actor = await requirePermission(ctx, "editarIngreso");
+    const c = await ctx.db.get(args.caseId);
+    if (!c) throw new ConvexError("El caso no existe.");
+    if (!args.reason.trim()) throw new ConvexError("El motivo no puede quedar vacío.");
+    await ctx.db.patch(c._id, {
+      reason: args.reason.trim(),
+      anamnesis: args.anamnesis?.trim() || undefined,
+      sdComments: args.sdComments?.trim() || undefined,
+      sdInfo: args.sdInfo?.trim() || undefined,
+      weight: args.weight?.trim() || undefined,
+    });
+    await logEvent(ctx, actor, c._id, "Actualizó la información de ingreso");
+  },
+});
+
+/** Corregir datos del propietario y de la mascota. */
+export const updatePatient = mutation({
+  args: {
+    caseId: v.id("cases"),
+    owner: v.object({ name: v.string(), phone: v.optional(v.string()), email: v.optional(v.string()) }),
+    pet: newPet,
+  },
+  handler: async (ctx, args) => {
+    const actor = await requirePermission(ctx, "editarIngreso");
+    const c = await ctx.db.get(args.caseId);
+    if (!c) throw new ConvexError("El caso no existe.");
+    if (!args.owner.name.trim() || !args.pet.name.trim()) {
+      throw new ConvexError("Faltan nombres del propietario o la mascota.");
+    }
+    await ctx.db.patch(c.ownerId, {
+      name: args.owner.name.trim(),
+      phone: args.owner.phone?.trim() || undefined,
+      email: args.owner.email?.trim() || undefined,
+    });
+    await ctx.db.patch(c.petId, {
+      ...args.pet,
+      name: args.pet.name.trim(),
+      microchipNumber: args.pet.microchip === "si" ? args.pet.microchipNumber?.trim() || undefined : undefined,
+    });
+    await logEvent(ctx, actor, c._id, "Corrigió datos del propietario o la mascota");
+  },
+});
+
+/**
+ * Bandeja del manager: todo lo que espera algo, sin buscar en WhatsApp.
+ * El médico recibe la misma vista limitada a sus casos.
+ */
+export const inbox = query({
+  args: {},
+  handler: async (ctx) => {
+    const actor = await requireActor(ctx);
+    const all = can(actor.role, "verTodosLosCasos");
+    const open = all
+      ? await ctx.db.query("cases").withIndex("by_status", (q) => q.eq("status", "abierto")).take(500)
+      : await ctx.db
+          .query("cases")
+          .withIndex("by_medico_status", (q) => q.eq("medicoId", actor.userId).eq("status", "abierto"))
+          .take(500);
+    const cases = await Promise.all(open.map((c) => summarize(ctx, c)));
+    const brief = (c: (typeof cases)[number]) => ({
+      _id: c._id, code: c.code, petName: c.petName, ownerName: c.ownerName,
+      medicoName: c.medicoName, priority: c.priority, clinicalStatus: c.clinicalStatus,
+    });
+    const reportsInReview = all
+      ? await ctx.db.query("reports").withIndex("by_status", (q) => q.eq("status", "en_revision")).take(100)
+      : [];
+    const byId = new Map(cases.map((c) => [c._id, c]));
+    return {
+      reports: (
+        await Promise.all(
+          reportsInReview.map(async (r) => {
+            const c = byId.get(r.caseId);
+            return c ? { ...r, authorName: await nameOf(ctx, r.authorId), case: brief(c) } : null;
+          }),
+        )
+      ).filter((x) => x !== null),
+      sinMedico: cases.filter((c) => !c.medicoId).map(brief),
+      autorizaciones: cases.filter((c) => c.servicesPendingAuth > 0).map((c) => ({ ...brief(c), count: c.servicesPendingAuth })),
+      estudios: cases.filter((c) => c.studiesPending > 0).map((c) => ({ ...brief(c), count: c.studiesPending })),
+      pendientes: cases.filter((c) => c.clinicalStatus === "pendiente").map(brief),
+      enTratamiento: cases.filter((c) => c.clinicalStatus === "en_tratamiento").map(brief),
+      hospitalizados: cases.filter((c) => c.clinicalStatus === "hospitalizado").map(brief),
+      listos: cases.filter((c) => c.clinicalStatus === "listo").map(brief),
+    };
   },
 });
 

@@ -29,6 +29,29 @@ fue **solicitado**, **autorizado** por el propietario y **realizado**.
 - Historial de quién cambió qué y cuándo.
 - Los casos se cierran o archivan, no se borran.
 
+### Flujo del médico (dic 2026)
+
+- Cada caso tiene código `OV_2026_0001` (se reinicia cada año) y se busca
+  escribiendo solo el número: `1` o `0001`.
+- Paciente con sexo, peso, prioridad y estado: pendiente, en tratamiento,
+  hospitalizado o listo. "Necesita estudios" y "requiere autorización" salen
+  solos de lo que esté pendiente.
+- Información de San Diego visible al abrir el caso: motivo, anamnesis,
+  comentarios del médico de San Diego e información recibida.
+- Botones directos en la pantalla del paciente: iniciar tratamiento, subir
+  reporte, comentario, receta, solicitar estudio, especialista/externo,
+  hospitalizar, marcar listo.
+- Estudios (laboratorio, rayos X, ultrasonido, MRI, externos, especializados)
+  y servicios externos/interconsultas (especialistas, estudios fuera,
+  cremación…), cada uno con estado, resultado, comentarios y archivos.
+- Recetas con dosis, frecuencia, duración y vía.
+- Reportes por tipo (diagnóstico, evolución, hospitalización, resultado de
+  estudio, procedimiento, seguimiento, general) con texto, video, fotos y
+  PDF. El manager los aprueba o los devuelve; aprobados quedan fijos.
+- Bandeja: reportes por revisar, autorizaciones, estudios, pendientes, en
+  tratamiento, hospitalizados y listos. El médico ve la misma bandeja con
+  sus casos.
+
 ## Quién puede hacer qué
 
 Las reglas viven en `convex/lib/access.ts` y se validan en el servidor, no
@@ -43,8 +66,11 @@ solo escondiendo botones.
 | Registrar autorización del propietario | ✓ | ✓ | | |
 | Marcar servicio realizado | ✓ | | ✓ (si está autorizado) | |
 | Agregar notas de evolución | ✓ | ✓ | ✓ | ✓ |
+| Iniciar tratamiento, hospitalizar, marcar listo, prioridad | ✓ | ✓ | ✓ (sus casos) | |
+| Solicitar estudios e interconsultas, registrar resultados | ✓ | ✓ | ✓ (sus casos) | ✓ |
+| Recetas y reportes | ✓ | | ✓ (sus casos) | |
+| Editar información de San Diego y datos del paciente | ✓ | ✓ | | ✓ |
 | Llenar anamnesis y examen físico, subir videos | ✓ | | ✓ (sus casos) | |
-| Enviar el reporte a revisión | ✓ | | ✓ (sus casos) | |
 | Aprobar, devolver o reabrir el reporte | ✓ | ✓ | | |
 | Cerrar o archivar casos | ✓ | ✓ | | |
 | Dar de alta usuarios, roles y contraseñas | ✓ | | | |
