@@ -164,3 +164,12 @@ export function petFull(petName: string | undefined, ownerName: string | undefin
   const surname = last.length > 1 ? last[last.length - 1] : last[0] ?? "";
   return [petName, surname].filter(Boolean).join(" ");
 }
+
+export const SURGERY_STATUS_LABEL = {
+  propuesta: "Propuesta (falta autorización)",
+  programada: "Programada",
+  en_curso: "En curso",
+  realizada: "Realizada",
+  cancelada: "Cancelada",
+} as const;
+export type SurgeryStatus = keyof typeof SURGERY_STATUS_LABEL;

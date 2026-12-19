@@ -14,17 +14,54 @@ import {
   SEX_LABEL,
   STUDY_LABEL,
   STUDY_STATUS_LABEL,
+  SURGERY_STATUS_LABEL,
 } from "./lib";
 
 /**
  * Para imprimir o guardar como PDF desde el navegador: un reporte suelto (lo
  * que se comparte con el propietario) o el expediente completo del caso.
  */
-export function Report({ caseId, reportId, onBack }: { caseId: Id<"cases">; reportId?: Id<"reports">; onBack: () => void }) {
+export function Report({
+  caseId,
+  reportId,
+  prescriptionId,
+  mode,
+  onBack,
+}: {
+  caseId: Id<"cases">;
+  reportId?: Id<"reports">;
+  prescriptionId?: Id<"prescriptions">;
+  mode?: "anamnesis";
+  onBack: () => void;
+}) {
   const data = useQuery(api.cases.get, { caseId }) as any;
   if (data === undefined) return <p className="muted">Cargando…</p>;
   const { case: c, media } = data;
   const report = reportId ? data.reports.find((r: any) => r._id === reportId) : null;
+  const prescription = prescriptionId ? data.prescriptions.find((p: any) => p._id === prescriptionId) : null;
+
+  if (prescription || mode === "anamnesis") {
+    return (
+      <article className="report print-sheet">
+        <div className="no-print toolbar">
+          <button className="link" onClick={onBack}>← Volver al caso</button>
+          <button className="primary" onClick={() => window.print()}>Imprimir / guardar PDF</button>
+        </div>
+        <ClinicHeader
+          title={prescription ? "Receta médica / Prescription" : "Anamnesis médica / Medical history"}
+          code={c.code}
+          date={prescription ? prescription._creationTime : c._creationTime}
+        />
+        <PatientBlock data={data} />
+        {prescription ? <PrescriptionSheet p={prescription} /> : <AnamnesisSheet c={c} />}
+        <div className="signature">
+          {prescription ? prescription.authorIdName : c.medicoName ?? "Médico veterinario"}
+          <br />
+          <small>Médico veterinario</small>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article className="report">
@@ -64,6 +101,87 @@ export function Report({ caseId, reportId, onBack }: { caseId: Id<"cases">; repo
         </>
       )}
     </article>
+  );
+}
+
+/** Encabezado de las hojas que se le dan al propietario. */
+function ClinicHeader({ title, code, date }: { title: string; code: string; date: number }) {
+  return (
+    <header className="sheet-head">
+      <div>
+        <strong>Dr. Vet Pet Emergency Hospital</strong>
+        <br />
+        <small>Tijuana, B.C. · Abierto 24/7 · +52 664 906 2288</small>
+      </div>
+      <div style={{ textAlign: "right" }}>
+        <h1>{title}</h1>
+        <small>{code} · {fmtDate(date)}</small>
+      </div>
+    </header>
+  );
+}
+
+function PrescriptionSheet({ p }: { p: any }) {
+  return (
+    <section>
+      <h2>Medicamentos / Medications</h2>
+      <table className="rx-table">
+        <thead>
+          <tr><th>Medicamento</th><th>Dosis</th><th>Cada cuánto</th><th>Por cuánto tiempo</th><th>Vía</th></tr>
+        </thead>
+        <tbody>
+          {p.items.map((it: any, i: number) => (
+            <tr key={i}>
+              <td><strong>{it.medication}</strong></td>
+              <td>{it.dose}</td>
+              <td>{it.frequency}</td>
+              <td>{it.duration}</td>
+              <td>{it.route ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {p.indications && (
+        <>
+          <h2>Indicaciones / Instructions</h2>
+          <p className="pre">{p.indications}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function AnamnesisSheet({ c }: { c: any }) {
+  const h = c.history ?? {};
+  const x = c.exam ?? {};
+  return (
+    <>
+      <section>
+        <h2>Motivo de consulta</h2>
+        <p className="pre">{c.reason}</p>
+        {c.onlyConsult && <p><strong>Atención:</strong> solo consulta.</p>}
+      </section>
+      {HISTORY_FIELDS.some(([k]) => h[k]) && (
+        <section>
+          <h2>Anamnesis</h2>
+          <dl>
+            {HISTORY_FIELDS.filter(([k]) => h[k]).map(([k, label]) => (
+              <div key={k}><dt>{label}</dt><dd className="pre">{h[k]}</dd></div>
+            ))}
+          </dl>
+        </section>
+      )}
+      {EXAM_FIELDS.some(([k]) => x[k]) && (
+        <section>
+          <h2>Examen físico</h2>
+          <dl>
+            {EXAM_FIELDS.filter(([k]) => x[k]).map(([k, label]) => (
+              <div key={k}><dt>{label}</dt><dd className="pre">{x[k]}</dd></div>
+            ))}
+          </dl>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -139,6 +257,27 @@ function FullRecord({ data }: { data: any }) {
               <div key={k}><dt>{label}</dt><dd className="pre">{x[k]}</dd></div>
             ))}
           </dl>
+        </section>
+      )}
+
+      {c.onlyConsult && (
+        <section>
+          <h2>Atención</h2>
+          <p>Fue solo consulta: no necesitó estudios, tratamientos ni cirugía.</p>
+        </section>
+      )}
+
+      {(data.surgeries ?? []).length > 0 && (
+        <section>
+          <h2>Cirugía</h2>
+          {data.surgeries.map((s: any) => (
+            <p key={s._id}>
+              <strong>{s.procedure}</strong> ({SURGERY_STATUS_LABEL[s.status as keyof typeof SURGERY_STATUS_LABEL]}
+              {s.scheduledFor ? `, ${s.scheduledFor}` : ""}{s.surgeonIdName ? `, cirujano ${s.surgeonIdName}` : ""})
+              {s.notes && <><br /><span className="pre">{s.notes}</span></>}
+              {s.result && <><br /><span className="pre">Resultado: {s.result}</span></>}
+            </p>
+          ))}
         </section>
       )}
 

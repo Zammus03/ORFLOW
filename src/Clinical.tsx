@@ -18,7 +18,7 @@ function fromForm(form: HTMLFormElement, keys: readonly string[]) {
   return Object.fromEntries(keys.map((k) => [k, String(f.get(k) ?? "")]));
 }
 
-export function HistoryCard({ me, c, run }: { me: Me; c: any; run: Run }) {
+export function HistoryCard({ me, c, run, onPrint }: { me: Me; c: any; run: Run; onPrint?: () => void }) {
   const save = useMutation(api.clinical.saveHistory);
   const editable = canEditClinical(me, c);
   const [editing, setEditing] = useState(false);
@@ -40,6 +40,7 @@ export function HistoryCard({ me, c, run }: { me: Me; c: any; run: Run }) {
       <div className="toolbar">
         <h3>Anamnesis del médico</h3>
         {editable && !editing && <button onClick={() => setEditing(true)}>{filled.length ? "Editar" : "Llenar"}</button>}
+        {onPrint && filled.length > 0 && !editing && <button className="link" onClick={onPrint}>Imprimir anamnesis</button>}
       </div>
       {editing ? (
         <form className="form" onSubmit={onSubmit}>
@@ -69,7 +70,7 @@ export function HistoryCard({ me, c, run }: { me: Me; c: any; run: Run }) {
   );
 }
 
-export function ExamCard({ me, c, run }: { me: Me; c: any; run: Run }) {
+export function ExamCard({ me, c, run, onPrint }: { me: Me; c: any; run: Run; onPrint?: () => void }) {
   const save = useMutation(api.clinical.saveExam);
   const editable = canEditClinical(me, c);
   const [editing, setEditing] = useState(false);
@@ -90,6 +91,7 @@ export function ExamCard({ me, c, run }: { me: Me; c: any; run: Run }) {
       <div className="toolbar">
         <h3>Examen físico y hallazgos</h3>
         {editable && !editing && <button onClick={() => setEditing(true)}>{filled.length ? "Editar" : "Llenar"}</button>}
+        {onPrint && filled.length > 0 && !editing && <button className="link" onClick={onPrint}>Imprimir con anamnesis</button>}
       </div>
       {editing ? (
         <form className="form" onSubmit={onSubmit}>

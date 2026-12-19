@@ -30,6 +30,7 @@ export const eventKind = v.union(
   v.literal("estudio"),
   v.literal("diagnostico"),
   v.literal("tratamiento"),
+  v.literal("cirugia"),
   v.literal("reporte"),
   v.literal("autorizacion"),
   v.literal("hospitalizacion"),
@@ -191,6 +192,8 @@ export default defineSchema({
     priority: v.optional(priority),
     clinicalStatus: v.optional(clinicalStatus),
     statusChangedAt: v.optional(v.number()),
+    // Se marcó listo sin estudios ni tratamientos: fue solo consulta.
+    onlyConsult: v.optional(v.boolean()),
     // Resumen actual de la hospitalización.
     hospital: v.optional(
       v.object({
@@ -251,6 +254,8 @@ export default defineSchema({
     resultBy: v.optional(v.id("users")),
     resultAt: v.optional(v.number()),
     comments: v.optional(v.string()),
+    // Lo marcó administración/manager al registrar el caso.
+    atIntake: v.optional(v.boolean()),
   }).index("by_case", ["caseId"]),
 
   // Lo que sale del flujo interno: especialistas, estudios externos, cremación...
@@ -265,6 +270,25 @@ export default defineSchema({
     result: v.optional(v.string()),
     resultAt: v.optional(v.number()),
     comments: v.optional(v.string()),
+  }).index("by_case", ["caseId"]),
+
+  surgeries: defineTable({
+    caseId: v.id("cases"),
+    procedure: v.string(),
+    scheduledFor: v.optional(v.string()), // fecha y hora acordadas, texto libre
+    notes: v.optional(v.string()),
+    status: v.union(
+      v.literal("propuesta"),
+      v.literal("programada"),
+      v.literal("en_curso"),
+      v.literal("realizada"),
+      v.literal("cancelada"),
+    ),
+    surgeonId: v.optional(v.id("users")),
+    requestedBy: v.id("users"),
+    // Servicio que pide la autorización del propietario.
+    serviceId: v.optional(v.id("services")),
+    result: v.optional(v.string()),
   }).index("by_case", ["caseId"]),
 
   prescriptions: defineTable({

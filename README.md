@@ -45,7 +45,12 @@ fue **solicitado**, **autorizado** por el propietario y **realizado**.
 - Estudios (laboratorio, rayos X, ultrasonido, MRI, externos, especializados)
   y servicios externos/interconsultas (especialistas, estudios fuera,
   cremación…), cada uno con estado, resultado, comentarios y archivos.
-- Recetas con dosis, frecuencia, duración y vía.
+- Recetas con dosis, frecuencia, duración y vía. La receta y la anamnesis se
+  imprimen (o guardan en PDF) con los datos de la mascota para dárselas al propietario.
+- Estudios requeridos al ingreso (los marca administración/manager); el médico agrega los que necesite.
+- Cirugía: el médico marca que va a cirugía; queda pendiente de autorización del propietario
+  y no se puede iniciar sin ella.
+- "Marcar listo" al final del caso, con la opción "Fue solo consulta".
 - Reportes por tipo (diagnóstico, evolución, hospitalización, resultado de
   estudio, procedimiento, seguimiento, general) con texto, video, fotos y
   PDF. El manager los aprueba o los devuelve; aprobados quedan fijos.

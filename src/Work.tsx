@@ -38,7 +38,7 @@ export function StudiesCard({ me, c, data, run, open, setOpen }: Props) {
     <div className="card" id="estudios">
       <div className="toolbar">
         <h3>Estudios</h3>
-        {editable && !open && <button onClick={() => setOpen(true)}>+ Solicitar estudio</button>}
+        {editable && !open && <button onClick={() => setOpen(true)}>+ Agregar estudio</button>}
       </div>
       {open && (
         <form
@@ -60,12 +60,27 @@ export function StudiesCard({ me, c, data, run, open, setOpen }: Props) {
           <button type="button" className="link" onClick={() => setOpen(false)}>Cancelar</button>
         </form>
       )}
-      {data.studies.length === 0 && !open && <p className="muted">Sin estudios.</p>}
-      <ul className="items">
-        {data.studies.map((s: any) => (
-          <StudyItem key={s._id} s={s} c={c} media={data.media} editable={editable} run={run} />
-        ))}
-      </ul>
+      {data.studies.length === 0 && !open && <p className="muted">Sin estudios. Si el médico necesita uno, puede agregarlo aquí.</p>}
+      {data.studies.some((s: any) => s.atIntake) && (
+        <>
+          <h4>Requeridos al ingreso</h4>
+          <ul className="items">
+            {data.studies.filter((s: any) => s.atIntake).map((s: any) => (
+              <StudyItem key={s._id} s={s} c={c} media={data.media} editable={editable} run={run} />
+            ))}
+          </ul>
+        </>
+      )}
+      {data.studies.some((s: any) => !s.atIntake) && (
+        <>
+          {data.studies.some((s: any) => s.atIntake) && <h4>Agregados durante la atención</h4>}
+          <ul className="items">
+            {data.studies.filter((s: any) => !s.atIntake).map((s: any) => (
+              <StudyItem key={s._id} s={s} c={c} media={data.media} editable={editable} run={run} />
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }
@@ -235,7 +250,9 @@ function ExternalItem({ x, c, media, editable, run }: { x: any; c: any; media: a
 
 const emptyItem = { medication: "", dose: "", frequency: "", duration: "", route: "" };
 
-export function PrescriptionsCard({ me, c, data, run, open, setOpen }: Props) {
+export function PrescriptionsCard({
+  me, c, data, run, open, setOpen, onPrint,
+}: Props & { onPrint: (id: Id<"prescriptions">) => void }) {
   const create = useMutation(api.prescriptions.create);
   const editable = canWork(me, c, "registrarClinica");
   const [items, setItems] = useState([{ ...emptyItem }]);
@@ -283,7 +300,10 @@ export function PrescriptionsCard({ me, c, data, run, open, setOpen }: Props) {
       <ul className="items">
         {data.prescriptions.map((p: any) => (
           <li key={p._id}>
-            <small className="muted">{p.authorIdName} · {fmtDate(p._creationTime)}</small>
+            <div className="toolbar">
+              <small className="muted">{p.authorIdName} · {fmtDate(p._creationTime)}</small>
+              <button className="link no-print" onClick={() => onPrint(p._id)}>Imprimir receta</button>
+            </div>
             <ul>
               {p.items.map((it: any, i: number) => (
                 <li key={i}>

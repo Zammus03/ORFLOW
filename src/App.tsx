@@ -46,7 +46,7 @@ type View =
   | { name: "stats" }
   | { name: "audit" }
   | { name: "case"; id: Id<"cases"> }
-  | { name: "report"; id: Id<"cases">; reportId?: Id<"reports"> }
+  | { name: "report"; id: Id<"cases">; reportId?: Id<"reports">; prescriptionId?: Id<"prescriptions">; mode?: "anamnesis" }
   | { name: "review"; id: Id<"cases">; reportId: Id<"reports"> };
 
 function Shell() {
@@ -130,9 +130,17 @@ function Shell() {
                 ? setView({ name: "review", id: view.id, reportId })
                 : setView({ name: "report", id: view.id, reportId })
             }
+            onPrintPrescription={(prescriptionId) => setView({ name: "report", id: view.id, prescriptionId })}
+            onPrintAnamnesis={() => setView({ name: "report", id: view.id, mode: "anamnesis" })}
           />
         ) : view.name === "report" ? (
-          <Report caseId={view.id} reportId={view.reportId} onBack={() => setView({ name: "case", id: view.id })} />
+          <Report
+            caseId={view.id}
+            reportId={view.reportId}
+            prescriptionId={view.prescriptionId}
+            mode={view.mode}
+            onBack={() => setView({ name: "case", id: view.id })}
+          />
         ) : view.name === "review" ? (
           <ReportReview
             caseId={view.id}

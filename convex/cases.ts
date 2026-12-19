@@ -14,7 +14,7 @@ import {
   requireCaseAccess,
   requirePermission,
 } from "./lib/access";
-import { clinicalStatus, priority, sex, shift } from "./schema";
+import { clinicalStatus, priority, sex, shift, studyType } from "./schema";
 
 const SHIFT_LABEL = { dia: "día", noche: "noche" } as const;
 
@@ -106,6 +106,7 @@ export const get = query({
       ctx.db.query("prescriptions").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
       ctx.db.query("reports").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
     ]);
+    const surgeries = await ctx.db.query("surgeries").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect();
     const hospitalNotes = await ctx.db.query("hospitalNotes").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect();
     const withName = async <T extends Record<string, any>>(doc: T, key: keyof T & string) => ({
       ...doc,
@@ -124,6 +125,7 @@ export const get = query({
       externals: await Promise.all(externals.map((x) => withName(x, "requestedBy"))),
       prescriptions: await Promise.all(prescriptions.map((x) => withName(x, "authorId"))),
       hospitalNotes: await Promise.all(hospitalNotes.map((x) => withName(x, "authorId"))),
+      surgeries: await Promise.all(surgeries.map((x) => withName(x, "surgeonId"))),
       reports: await Promise.all(
         reports.map(async (r) => ({
           ...r,
@@ -216,6 +218,8 @@ export const create = mutation({
     sdComments: v.optional(v.string()),
     sdInfo: v.optional(v.string()),
     services: v.array(v.object({ name: v.string(), requiresAuth: v.boolean() })),
+    // Estudios que el manager ya sabe que se necesitan al registrar.
+    studies: v.optional(v.array(v.object({ type: studyType, reason: v.string() }))),
   },
   handler: async (ctx, args) => {
     const actor = await requirePermission(ctx, "registrarPacientes");
@@ -290,6 +294,17 @@ export const create = mutation({
       });
       await logEvent(ctx, actor, caseId, `Solicitó el servicio "${s.name.trim()}"`, serviceId);
     }
+    for (const st of args.studies ?? []) {
+      await ctx.db.insert("studies", {
+        caseId,
+        type: st.type,
+        reason: st.reason.trim() || "Indicado al ingreso",
+        requestedBy: actor.userId,
+        status: "solicitado",
+        atIntake: true,
+      });
+      await logEvent(ctx, actor, caseId, `Pidió estudio al ingreso: ${st.type.replace("_", " ")}`, undefined, "estudio");
+    }
     if (args.priority === "urgente") {
       const pet = await ctx.db.get(petId);
       await notify(ctx, actor, await managerIds(ctx), `Emergencia: ${petLabel(pet?.name, code)}`, caseId);
@@ -334,12 +349,22 @@ export const assign = mutation({
 
 /** Iniciar tratamiento, hospitalizar, marcar listo. */
 export const setClinicalStatus = mutation({
-  args: { caseId: v.id("cases"), clinicalStatus },
+  args: { caseId: v.id("cases"), clinicalStatus, onlyConsult: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const { actor, c } = await requireCaseWork(ctx, args.caseId, "cambiarEstadoClinico");
     if (c.status !== "abierto") throw new ConvexError("El caso no está abierto.");
     if ((c.clinicalStatus ?? "pendiente") === args.clinicalStatus) return;
-    await ctx.db.patch(c._id, { clinicalStatus: args.clinicalStatus, statusChangedAt: Date.now() });
+    if (args.onlyConsult && args.clinicalStatus !== "listo") {
+      throw new ConvexError("Solo consulta se marca al dejar listo al paciente.");
+    }
+    await ctx.db.patch(c._id, {
+      clinicalStatus: args.clinicalStatus,
+      statusChangedAt: Date.now(),
+      ...(args.clinicalStatus === "listo" ? { onlyConsult: !!args.onlyConsult } : {}),
+    });
+    if (args.onlyConsult) {
+      await logEvent(ctx, actor, c._id, "Fue solo consulta (sin estudios ni tratamientos)", undefined, "consulta");
+    }
     const [label, kind] = {
       pendiente: ["Regresó el caso a pendiente", undefined],
       en_tratamiento: ["Inició tratamiento", "tratamiento"],

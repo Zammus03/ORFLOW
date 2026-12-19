@@ -26,8 +26,9 @@ import { canWork, ExternalsCard, PrescriptionsCard, ReportsCard, StudiesCard } f
 import { IntakeCard } from "./Intake";
 import { Timeline } from "./Timeline";
 import { HospitalCard } from "./Hospital";
+import { SurgeryCard } from "./Surgery";
 
-type Panel = "reporte" | "receta" | "estudio" | "externo" | "autorizacion" | null;
+type Panel = "reporte" | "receta" | "estudio" | "externo" | "autorizacion" | "cirugia" | null;
 
 type AuthValue = keyof typeof AUTH_LABEL;
 
@@ -37,12 +38,16 @@ export function CaseDetail({
   onBack,
   onOpenReport,
   onPrintReport,
+  onPrintPrescription,
+  onPrintAnamnesis,
 }: {
   me: Me;
   caseId: Id<"cases">;
   onBack: () => void;
   onOpenReport: () => void;
   onPrintReport: (id: Id<"reports">) => void;
+  onPrintPrescription: (id: Id<"prescriptions">) => void;
+  onPrintAnamnesis: () => void;
 }) {
   const data = useQuery(api.cases.get, { caseId }) as any | undefined;
   const medicos = useQuery(api.users.medicos, can(me, "asignarMedico") ? {} : "skip") as
@@ -107,6 +112,7 @@ export function CaseDetail({
           </h2>
           <span className={`tag ${priorityClass(c.priority)}`}>Prioridad {PRIORITY_LABEL[c.priority as Priority].toLowerCase()}</span>
           <span className="tag status">{CLINICAL_LABEL[status]}</span>
+          {c.onlyConsult && <span className="tag ok">Solo consulta</span>}
           {!open && <span className="tag">{c.status}</span>}
         </div>
         <div className="facts">
@@ -133,11 +139,12 @@ export function CaseDetail({
           {canWork(me, c, "registrarClinica") && <button onClick={() => go("receta", "recetas")}>Receta</button>}
           {canWork(me, c, "gestionarEstudios") && <button onClick={() => go("estudio", "estudios")}>Solicitar estudio</button>}
           {canWork(me, c, "gestionarEstudios") && <button onClick={() => go("externo", "externos")}>Especialista / externo</button>}
+          {canWork(me, c, "registrarClinica") && <button onClick={() => go("cirugia", "cirugia")}>Cirugía</button>}
           {mayChangeStatus && status !== "hospitalizado" && status !== "entregado" && (
             <button onClick={() => run(() => setClinicalStatus({ caseId, clinicalStatus: "hospitalizado" }))}>Hospitalizar</button>
           )}
-          {mayChangeStatus && status !== "listo" && status !== "pendiente" && status !== "entregado" && (
-            <button onClick={() => run(() => setClinicalStatus({ caseId, clinicalStatus: "listo" }))}>Marcar listo</button>
+          {mayChangeStatus && status !== "listo" && status !== "entregado" && (
+            <button onClick={() => document.getElementById("marcar-listo")?.scrollIntoView({ behavior: "smooth" })}>Ir a marcar listo ↓</button>
           )}
           {mayChangeStatus && status === "hospitalizado" && (
             <button onClick={() => run(() => setClinicalStatus({ caseId, clinicalStatus: "en_tratamiento" }))}>Sacar de hospitalización</button>
@@ -300,10 +307,11 @@ export function CaseDetail({
         )}
       </div>
 
-      <PrescriptionsCard {...panelProps("receta")} />
+      <SurgeryCard {...panelProps("cirugia")} />
+      <PrescriptionsCard {...panelProps("receta")} onPrint={onPrintPrescription} />
       <ExternalsCard {...panelProps("externo")} />
-      <HistoryCard me={me} c={c} run={run} />
-      <ExamCard me={me} c={c} run={run} />
+      <HistoryCard me={me} c={c} run={run} onPrint={onPrintAnamnesis} />
+      <ExamCard me={me} c={c} run={run} onPrint={onPrintAnamnesis} />
       <div className="card">
         <h3>Videos y fotos del caso</h3>
         <Attachments caseId={caseId} media={media} target={{}} editable={canEditClinical(me, c)} />
@@ -338,7 +346,41 @@ export function CaseDetail({
         )}
       </div>
 
+      {mayChangeStatus && status !== "listo" && status !== "entregado" && (
+        <ReadyCard
+          data={data}
+          onReady={(onlyConsult) => run(() => setClinicalStatus({ caseId, clinicalStatus: "listo", onlyConsult }))}
+        />
+      )}
     </section>
+  );
+}
+
+/**
+ * Al final de la hoja: marcar que la mascota está lista. Si no hubo estudios,
+ * tratamientos, recetas ni cirugía, se sugiere registrar que fue solo consulta.
+ */
+function ReadyCard({ data, onReady }: { data: any; onReady: (onlyConsult: boolean) => void }) {
+  const nothingElse =
+    data.studies.length === 0 &&
+    data.services.length === 0 &&
+    data.prescriptions.length === 0 &&
+    (data.surgeries ?? []).length === 0 &&
+    data.externals.length === 0 &&
+    data.hospitalNotes.length === 0;
+  const [onlyConsult, setOnlyConsult] = useState(nothingElse);
+  return (
+    <div className="card ready no-print" id="marcar-listo">
+      <h3>¿La mascota está lista?</h3>
+      <label className="check">
+        <input type="checkbox" checked={onlyConsult} onChange={(e) => setOnlyConsult(e.target.checked)} />{" "}
+        Fue solo consulta (no necesitó estudios, tratamientos ni cirugía)
+      </label>
+      {!nothingElse && onlyConsult && (
+        <p className="muted small">Ojo: el caso tiene estudios, servicios, recetas o cirugía registrados.</p>
+      )}
+      <button className="success big" onClick={() => onReady(onlyConsult)}>✓ Marcar listo</button>
+    </div>
   );
 }
 

@@ -2,7 +2,9 @@ import { FormEvent, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { Id } from "../convex/_generated/dataModel";
-import { can, currentShift, errorText, Me, Shift, SHIFT_LABEL } from "./lib";
+import { can, currentShift, errorText, Me, Shift, SHIFT_LABEL, STUDY_LABEL } from "./lib";
+
+type StudyType = keyof typeof STUDY_LABEL;
 
 type ServiceRow = { name: string; requiresAuth: boolean };
 
@@ -20,6 +22,7 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
   const [microchip, setMicrochip] = useState<"si" | "no" | "desconocido">("desconocido");
   const [services, setServices] = useState<ServiceRow[]>([{ name: "", requiresAuth: false }]);
   const [shift, setShift] = useState<Shift>(() => currentShift());
+  const [studies, setStudies] = useState<Partial<Record<StudyType, string>>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -60,6 +63,7 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
         sdComments: s("sdComments") || undefined,
         sdInfo: s("sdInfo") || undefined,
         services: services.filter((r) => r.name.trim()),
+        studies: (Object.entries(studies) as [StudyType, string][]).map(([type, reason]) => ({ type, reason })),
       });
       onCreated(id);
     } catch (err) {
@@ -206,6 +210,35 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
             </select>
           </label>
         )}
+      </fieldset>
+
+      <fieldset>
+        <legend>Estudios que se requieren</legend>
+        <p className="muted small">Marca los que ya se sabe que necesita. El médico puede agregar más desde el caso.</p>
+        {(Object.keys(STUDY_LABEL) as StudyType[]).map((t) => (
+          <div className="row" key={t}>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={t in studies}
+                onChange={(e) => {
+                  const next = { ...studies };
+                  if (e.target.checked) next[t] = "";
+                  else delete next[t];
+                  setStudies(next);
+                }}
+              />{" "}
+              {STUDY_LABEL[t]}
+            </label>
+            {t in studies && (
+              <input
+                placeholder="¿Cuál? (ej. hemograma completo, tórax 2 proyecciones)"
+                value={studies[t]}
+                onChange={(e) => setStudies({ ...studies, [t]: e.target.value })}
+              />
+            )}
+          </div>
+        ))}
       </fieldset>
 
       <fieldset>

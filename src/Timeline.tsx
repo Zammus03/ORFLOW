@@ -7,6 +7,7 @@ const MILESTONES = [
   ["estudio", "Estudio"],
   ["diagnostico", "Diagnóstico"],
   ["tratamiento", "Tratamiento"],
+  ["cirugia", "Cirugía"],
   ["reporte", "Reporte"],
   ["autorizacion", "Autorización"],
   ["listo", "Listo"],

@@ -23,6 +23,7 @@ import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
 import type * as services from "../services.js";
 import type * as setup from "../setup.js";
+import type * as surgeries from "../surgeries.js";
 import type * as users from "../users.js";
 
 import type {
@@ -47,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   "lib/access": typeof lib_access;
   services: typeof services;
   setup: typeof setup;
+  surgeries: typeof surgeries;
   users: typeof users;
 }>;
 
