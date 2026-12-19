@@ -50,7 +50,7 @@ async function summarize(ctx: QueryCtx, c: Doc<"cases">) {
     ageYears: pet?.ageYears,
     ageMonths: pet?.ageMonths,
     ageApprox: pet?.ageApprox ?? false,
-    weightShown: c.weight ?? c.exam?.peso ?? null,
+    weightShown: c.exam?.peso ?? c.weight ?? pet?.weight ?? null,
     studiesPending: studies.filter((s) => s.status === "solicitado" || s.status === "en_proceso").length,
     reportsInReview: reports.filter((r) => r.status === "en_revision").length,
     petName: pet?.name ?? "",
@@ -290,6 +290,11 @@ export const create = mutation({
       });
       await logEvent(ctx, actor, caseId, `Solicitó el servicio "${s.name.trim()}"`, serviceId);
     }
+    if (args.priority === "urgente") {
+      const pet = await ctx.db.get(petId);
+      await notify(ctx, actor, await managerIds(ctx), `Emergencia: ${petLabel(pet?.name, code)}`, caseId);
+    }
+    if (args.weight?.trim()) await ctx.db.patch(petId, { weight: args.weight.trim() });
     if (args.medicoId) {
       await logEvent(ctx, actor, caseId, "Asignó médico", undefined, "asignado");
       const pet = await ctx.db.get(petId);
@@ -361,6 +366,10 @@ export const setPriority = mutation({
   handler: async (ctx, args) => {
     const { actor, c } = await requireCaseWork(ctx, args.caseId, "cambiarEstadoClinico");
     await ctx.db.patch(c._id, { priority: args.priority });
+    if (args.priority === "urgente" && c.priority !== "urgente") {
+      const pet = await ctx.db.get(c.petId);
+      await notify(ctx, actor, await managerIds(ctx), `Emergencia: ${petLabel(pet?.name, displayCode(c))}`, c._id);
+    }
     await logEvent(ctx, actor, c._id, `Cambió la prioridad a ${args.priority}`);
   },
 });
@@ -387,6 +396,7 @@ export const updateIntake = mutation({
       sdInfo: args.sdInfo?.trim() || undefined,
       weight: args.weight?.trim() || undefined,
     });
+    if (args.weight?.trim()) await ctx.db.patch(c.petId, { weight: args.weight.trim() });
     await logEvent(ctx, actor, c._id, "Actualizó la información de ingreso");
   },
 });
@@ -508,6 +518,11 @@ export const addComment = mutation({
     await requireCaseAccess(ctx, actor, caseId);
     if (!text.trim()) throw new ConvexError("El comentario está vacío.");
     await ctx.db.insert("comments", { caseId, userId: actor.userId, text: text.trim() });
+    const c = await ctx.db.get(caseId);
+    if (c) {
+      const pet = await ctx.db.get(c.petId);
+      await notify(ctx, actor, [c.medicoId], `Nuevo comentario de ${actor.profile.name} en ${petLabel(pet?.name, displayCode(c))}`, caseId);
+    }
   },
 });
 

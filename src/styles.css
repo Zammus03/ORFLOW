@@ -218,3 +218,19 @@ button.tile { text-align: left; cursor: pointer; font: inherit; }
 .hosp-timeline li::before { content: ""; position: absolute; left: -6px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: #8c5a2b; }
 .hosp-timeline li.k-incidente::before { background: var(--bad); }
 .record-btn { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; flex: none; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; background: #fff; font-size: 0.9rem; }
+.inline-edit { border-color: transparent; background: transparent; padding: 4px 6px; }
+.inline-edit:hover, .inline-edit:focus { border-color: var(--line); background: #fff; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.chart { margin: 0; }
+.chart figcaption { margin-bottom: 8px; }
+.chart-scroll { position: relative; overflow-x: auto; }
+.chart .axis { font-size: 11px; fill: var(--muted); }
+.tooltip { position: absolute; top: 4px; transform: translateX(-50%); background: #1d2733; color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 0.85rem; pointer-events: none; white-space: nowrap; }
+.barlist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.barlist li { display: grid; grid-template-columns: 140px 1fr 40px; gap: 8px; align-items: center; }
+.bl-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-track { height: 14px; background: #f0f3f6; border-radius: 4px; overflow: hidden; }
+.bl-bar { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.bl-value { text-align: right; font-variant-numeric: tabular-nums; }
+table.compact td { padding: 6px 10px; }
+tr.plain { cursor: default; }

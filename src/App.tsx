@@ -16,6 +16,7 @@ import { Authorizations } from "./Authorizations";
 import { ReportReview } from "./ReportReview";
 import { NotificationBell } from "./Notifications";
 import { Logo } from "./Logo";
+import { AdminDashboard, Audit } from "./Admin";
 import { can, Me, ROLE_LABEL } from "./lib";
 
 export default function App() {
@@ -42,6 +43,8 @@ type View =
   | { name: "new" }
   | { name: "users" }
   | { name: "password" }
+  | { name: "stats" }
+  | { name: "audit" }
   | { name: "case"; id: Id<"cases"> }
   | { name: "report"; id: Id<"cases">; reportId?: Id<"reports"> }
   | { name: "review"; id: Id<"cases">; reportId: Id<"reports"> };
@@ -78,6 +81,8 @@ function Shell() {
             {navBtn("cases", "Casos")}
             {can(me, "registrarPacientes") && navBtn("new", "+ Nuevo caso")}
             {can(me, "administrarUsuarios") && navBtn("users", "Usuarios")}
+            {can(me, "verAdministracion") && navBtn("stats", "Estadísticas")}
+            {can(me, "verAdministracion") && navBtn("audit", "Auditoría")}
           </nav>
         )}
         <div className="who">
@@ -136,6 +141,10 @@ function Shell() {
             onOpenCase={() => setView({ name: "case", id: view.id })}
             onPrint={() => setView({ name: "report", id: view.id, reportId: view.reportId })}
           />
+        ) : view.name === "stats" ? (
+          <AdminDashboard />
+        ) : view.name === "audit" ? (
+          <Audit onOpenCase={openCase} />
         ) : view.name === "users" ? (
           <Users />
         ) : view.name === "bandeja" ? (

@@ -14,6 +14,7 @@ import {
   Priority,
   PRIORITY_LABEL,
   priorityClass,
+  petFull,
   SEX_LABEL,
   Shift,
   SHIFT_LABEL,
@@ -102,7 +103,7 @@ export function CaseDetail({
       <div className="card patient">
         <div className="toolbar">
           <h2>
-            {pet?.name} <small className="muted">{c.code}</small>
+            {petFull(pet?.name, owner?.name)} <small className="muted">{c.code}</small>
           </h2>
           <span className={`tag ${priorityClass(c.priority)}`}>Prioridad {PRIORITY_LABEL[c.priority as Priority].toLowerCase()}</span>
           <span className="tag status">{CLINICAL_LABEL[status]}</span>

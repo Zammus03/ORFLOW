@@ -14,6 +14,7 @@ export function Users() {
   const users = useQuery(api.users.list, {}) as any[] | undefined;
   const setRole = useMutation(api.users.setRole);
   const setShift = useMutation(api.users.setShift);
+  const updateName = useMutation(api.users.updateName);
   const createStaff = useAction(api.accounts.createStaff);
   const resetPassword = useAction(api.accounts.resetPassword);
   const [error, setError] = useState<string | null>(null);
@@ -127,7 +128,15 @@ export function Users() {
             {users.map((u) => (
               <tr key={u._id}>
                 <td>
-                  {u.name}
+                  <input
+                    className="inline-edit"
+                    defaultValue={u.name}
+                    onBlur={(e) => {
+                      if (e.target.value.trim() && e.target.value.trim() !== u.name) {
+                        void run(() => updateName({ profileId: u._id, name: e.target.value }));
+                      }
+                    }}
+                  />
                   {u.mustChangePassword && <span className="tag warn">contraseña temporal</span>}
                 </td>
                 <td>{u.email}</td>
@@ -172,7 +181,8 @@ export function Users() {
           </tbody>
         </table>
         <p className="muted small">
-          Para que alguien deje de entrar, quítale "Activo". Su historial se conserva.
+          Para que alguien deje de entrar, quítale "Activo" (desactivar). Su historial se conserva. Para
+          corregir un nombre, escríbelo encima. Nadie elige su propio rol: lo asigna el administrador.
         </p>
       </div>
     </section>

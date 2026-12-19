@@ -181,6 +181,7 @@ export default defineSchema({
     microchip: v.union(v.literal("si"), v.literal("no"), v.literal("desconocido")),
     microchipNumber: v.optional(v.string()),
     sex: v.optional(sex),
+    weight: v.optional(v.string()), // peso actual, el último registrado
   }).index("by_owner", ["ownerId"]),
 
   cases: defineTable({
@@ -336,6 +337,13 @@ export default defineSchema({
     text: v.string(),
     authorId: v.id("users"),
   }).index("by_case", ["caseId"]),
+
+  // Acciones administrativas (usuarios, roles) para la auditoría.
+  adminEvents: defineTable({
+    userId: v.id("users"),
+    action: v.string(),
+    targetUserId: v.optional(v.id("users")),
+  }),
 
   notifications: defineTable({
     userId: v.id("users"),

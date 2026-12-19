@@ -53,9 +53,22 @@ export const saveProfile = internalMutation({
     name: v.string(),
     role,
     shift: v.optional(staffShift),
+    createdBy: v.id("users"),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, { createdBy, ...args }) => {
     await ctx.db.insert("profiles", { ...args, active: true, mustChangePassword: true });
+    await ctx.db.insert("adminEvents", {
+      userId: createdBy,
+      action: `Creó la cuenta de ${args.name} (${args.role})`,
+      targetUserId: args.userId,
+    });
+  },
+});
+
+export const logReset = internalMutation({
+  args: { userId: v.id("users"), targetUserId: v.id("users"), name: v.string() },
+  handler: async (ctx, { userId, targetUserId, name }) => {
+    await ctx.db.insert("adminEvents", { userId, action: `Generó contraseña temporal para ${name}`, targetUserId });
   },
 });
 
@@ -86,7 +99,7 @@ export const createStaff = action({
     tempPassword: v.string(),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    const adminId = await requireAdmin(ctx);
     const name = args.name.trim();
     const email = args.email.trim().toLowerCase();
     if (!name) throw new ConvexError("Escribe el nombre.");
@@ -105,6 +118,7 @@ export const createStaff = action({
       name,
       role: args.role,
       shift: args.shift,
+      createdBy: adminId,
     });
   },
 });
@@ -113,7 +127,7 @@ export const createStaff = action({
 export const resetPassword = action({
   args: { profileId: v.id("profiles"), tempPassword: v.string() },
   handler: async (ctx, { profileId, tempPassword }) => {
-    await requireAdmin(ctx);
+    const adminId = await requireAdmin(ctx);
     checkPassword(tempPassword);
     const found = await ctx.runQuery(internal.accounts.profileWithEmail, { profileId });
     if (!found?.email) throw new ConvexError("No encontré la cuenta.");
@@ -123,6 +137,11 @@ export const resetPassword = action({
     });
     await invalidateSessions(ctx, { userId: found.profile.userId });
     await ctx.runMutation(internal.accounts.setMustChange, { profileId, value: true });
+    await ctx.runMutation(internal.accounts.logReset, {
+      userId: adminId,
+      targetUserId: found.profile.userId,
+      name: found.profile.name,
+    });
   },
 });
 

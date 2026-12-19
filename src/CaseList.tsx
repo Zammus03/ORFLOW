@@ -7,6 +7,7 @@ import {
   CLINICAL_LABEL,
   currentShift,
   matchesCase,
+  petFull,
   Me,
   PRIORITY_LABEL,
   priorityClass,
@@ -117,7 +118,7 @@ export function CaseList({ me, onOpen }: { me: Me; onOpen: (id: Id<"cases">) => 
                   <small className="muted">{c.shift ? SHIFT_LABEL[c.shift as Shift] : ""}</small>
                 </td>
                 <td>
-                  {c.petName} <small className="muted">{c.species}</small>
+                  {petFull(c.petName, c.ownerName)} <small className="muted">{c.species}</small>
                   {c.priority !== "normal" && (
                     <span className={`tag ${priorityClass(c.priority)}`}>{PRIORITY_LABEL[c.priority as keyof typeof PRIORITY_LABEL]}</span>
                   )}

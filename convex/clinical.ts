@@ -25,7 +25,12 @@ export const saveExam = mutation({
   args: { caseId: v.id("cases"), exam },
   handler: async (ctx, args) => {
     const { actor } = await requireCaseWork(ctx, args.caseId, "registrarClinica");
-    await ctx.db.patch(args.caseId, { exam: clean(args.exam) });
+    const exam = clean(args.exam);
+    await ctx.db.patch(args.caseId, { exam });
+    if (exam.peso) {
+      const c = await ctx.db.get(args.caseId);
+      if (c) await ctx.db.patch(c.petId, { weight: exam.peso });
+    }
     await logEvent(ctx, actor, args.caseId, "Actualizó el examen físico", undefined, "consulta");
   },
 });

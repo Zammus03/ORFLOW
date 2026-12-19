@@ -32,6 +32,8 @@ export const PERMISSIONS = {
   revisarReporte: ["admin", "gerente"],
   cambiarEstadoCaso: ["admin", "gerente"],
   administrarUsuarios: ["admin"],
+  // Estadísticas y auditoría.
+  verAdministracion: ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -149,4 +151,18 @@ export function clinicYear(now = Date.now()): number {
 
 export function caseCode(year: number, folio: number) {
   return `OV_${year}_${String(folio).padStart(4, "0")}`;
+}
+
+export async function logAdmin(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  action: string,
+  targetUserId?: Id<"users">,
+) {
+  await ctx.db.insert("adminEvents", { userId, action, targetUserId });
+}
+
+export async function adminIds(ctx: QueryCtx | MutationCtx): Promise<Id<"users">[]> {
+  const ps = await ctx.db.query("profiles").withIndex("by_role", (q) => q.eq("role", "admin")).collect();
+  return ps.filter((p) => p.active).map((p) => p.userId);
 }

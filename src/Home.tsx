@@ -5,6 +5,7 @@ import { Id } from "../convex/_generated/dataModel";
 import {
   CLINICAL_LABEL,
   fmtAge,
+  petFull,
   Me,
   PRIORITY_LABEL,
   priorityClass,
@@ -25,7 +26,7 @@ export function PatientCard({ c, onOpen }: { c: any; onOpen: Open }) {
   return (
     <button className={`patient-card p-${c.priority}`} onClick={() => onOpen(c._id)}>
       <div className="pc-top">
-        <strong>{c.petName}</strong>
+        <strong>{petFull(c.petName, c.ownerName)}</strong>
         <span className="muted">{c.code}</span>
         <span className="pc-time">{timeOf(c._creationTime)}</span>
       </div>

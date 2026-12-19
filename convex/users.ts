@@ -1,7 +1,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { PERMISSIONS, requirePermission } from "./lib/access";
+import { adminIds, logAdmin, notify, PERMISSIONS, requirePermission } from "./lib/access";
 import { role, staffShift } from "./schema";
 
 /** Datos del usuario que llama, o null si no ha iniciado sesión. */
@@ -79,7 +79,31 @@ export const setRole = mutation({
     if (args.profileId === actor.profile._id && (args.role !== "admin" || !args.active)) {
       throw new ConvexError("No puedes quitarte tu propio acceso de administrador.");
     }
+    const before = await ctx.db.get(args.profileId);
+    if (!before) throw new ConvexError("No encontré la cuenta.");
     await ctx.db.patch(args.profileId, { role: args.role, active: args.active });
+    const changes = [];
+    if (before.role !== args.role) changes.push(`rol: ${before.role ?? "sin rol"} → ${args.role ?? "sin rol"}`);
+    if (before.active !== args.active) changes.push(args.active ? "reactivó la cuenta" : "desactivó la cuenta");
+    if (changes.length) {
+      const text = `${before.name}: ${changes.join(", ")}`;
+      await logAdmin(ctx, actor.userId, text, before.userId);
+      await notify(ctx, actor, await adminIds(ctx), `Cambio de usuario por ${actor.profile.name}. ${text}`);
+    }
+  },
+});
+
+/** Corregir el nombre de alguien del equipo. */
+export const updateName = mutation({
+  args: { profileId: v.id("profiles"), name: v.string() },
+  handler: async (ctx, { profileId, name }) => {
+    const actor = await requirePermission(ctx, "administrarUsuarios");
+    const p = await ctx.db.get(profileId);
+    if (!p) throw new ConvexError("No encontré la cuenta.");
+    if (!name.trim()) throw new ConvexError("El nombre no puede quedar vacío.");
+    await ctx.db.patch(profileId, { name: name.trim() });
+    await ctx.db.patch(p.userId, { name: name.trim() });
+    await logAdmin(ctx, actor.userId, `Cambió el nombre de ${p.name} a ${name.trim()}`, p.userId);
   },
 });
 
@@ -107,8 +131,10 @@ export const setupDone = query({
 export const setShift = mutation({
   args: { profileId: v.id("profiles"), shift: v.optional(staffShift) },
   handler: async (ctx, { profileId, shift }) => {
-    await requirePermission(ctx, "administrarUsuarios");
-    if (!(await ctx.db.get(profileId))) throw new ConvexError("No encontré la cuenta.");
+    const actor = await requirePermission(ctx, "administrarUsuarios");
+    const p = await ctx.db.get(profileId);
+    if (!p) throw new ConvexError("No encontré la cuenta.");
     await ctx.db.patch(profileId, { shift });
+    await logAdmin(ctx, actor.userId, `Turno de ${p.name}: ${shift ?? "sin turno"}`, p.userId);
   },
 });

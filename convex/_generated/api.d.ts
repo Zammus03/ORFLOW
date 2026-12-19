@@ -9,6 +9,7 @@
  */
 
 import type * as accounts from "../accounts.js";
+import type * as admin from "../admin.js";
 import type * as auth from "../auth.js";
 import type * as cases from "../cases.js";
 import type * as clinical from "../clinical.js";
@@ -32,6 +33,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   accounts: typeof accounts;
+  admin: typeof admin;
   auth: typeof auth;
   cases: typeof cases;
   clinical: typeof clinical;

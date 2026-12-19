@@ -16,7 +16,8 @@ export type Permission =
   | "editarIngreso"
   | "registrarHospital"
   | "cambiarEstadoCaso"
-  | "administrarUsuarios";
+  | "administrarUsuarios"
+  | "verAdministracion";
 
 export type Me = {
   userId: string;
@@ -54,9 +55,9 @@ export function currentShift(now = new Date()): Shift {
 
 export const ROLE_LABEL: Record<Role, string> = {
   admin: "Administrador",
-  gerente: "Gerente",
+  gerente: "Manager",
   medico: "Médico",
-  asistente: "Asistente",
+  asistente: "Asistente médico",
 };
 
 export const AUTH_LABEL = {
@@ -152,4 +153,14 @@ export function matchesCase(c: { code: string; folio: number }, q: string) {
 
 export function priorityClass(p: string) {
   return p === "urgente" ? "bad" : p === "alta" ? "warn" : "";
+}
+
+/**
+ * "Luna Smith": nombre de la mascota con el apellido del propietario, solo
+ * para mostrar. En la base son registros separados.
+ */
+export function petFull(petName: string | undefined, ownerName: string | undefined) {
+  const last = (ownerName ?? "").trim().split(/\s+/).filter(Boolean);
+  const surname = last.length > 1 ? last[last.length - 1] : last[0] ?? "";
+  return [petName, surname].filter(Boolean).join(" ");
 }

@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
-import { caseCode, clinicYear, logEvent, notify, petLabel, requireCaseWork } from "./lib/access";
+import { caseCode, clinicYear, logEvent, managerIds, notify, petLabel, requireCaseWork } from "./lib/access";
 import { studyStatus, studyType } from "./schema";
 
 export const STUDY_LABEL = {
@@ -61,7 +61,7 @@ export const update = mutation({
         await notify(
           ctx,
           actor,
-          [c.medicoId, s.requestedBy],
+          [c.medicoId, s.requestedBy, ...(await managerIds(ctx))],
           `Resultado disponible: ${STUDY_LABEL[s.type]} de ${petLabel(pet?.name, c.code ?? caseCode(clinicYear(c._creationTime), c.folio))}`,
           c._id,
         );

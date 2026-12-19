@@ -74,12 +74,27 @@ fue **solicitado**, **autorizado** por el propietario y **realizado**.
   rechazar; el médico recibe un aviso.
 - **Notificaciones** en la campana de arriba.
 
+### Administración (dic 2026)
+
+- Propietario y mascota son registros separados; la pantalla muestra
+  "Luna Smith" solo como etiqueta. El peso actual se guarda en la mascota.
+- Usuarios: crear, corregir nombre, desactivar, asignar rol y turno. Roles:
+  Administrador, Manager, Médico, Asistente médico.
+- Estadísticas: pacientes por día y por médico, casos abiertos y cerrados,
+  tiempo promedio hasta "listo", autorizaciones, reportes y
+  hospitalizaciones.
+- Auditoría: quién hizo qué, sobre qué paciente y cuándo, incluidas las
+  acciones sobre usuarios.
+
+WhatsApp e IA no están conectados a propósito: OrFlow no lee mensajes ni
+decide que un propietario autorizó algo, y la IA solo propondrá borradores.
+
 ## Quién puede hacer qué
 
 Las reglas viven en `convex/lib/access.ts` y se validan en el servidor, no
 solo escondiendo botones.
 
-| Acción | Admin | Gerente | Médico | Asistente |
+| Acción | Admin | Manager | Médico | Asistente médico |
 |---|:-:|:-:|:-:|:-:|
 | Ver todos los casos | ✓ | ✓ | solo los suyos | ✓ |
 | Registrar propietarios, mascotas y casos | ✓ | ✓ | | ✓ |
@@ -96,6 +111,7 @@ solo escondiendo botones.
 | Aprobar, devolver o reabrir el reporte | ✓ | ✓ | | |
 | Cerrar o archivar casos | ✓ | ✓ | | |
 | Dar de alta usuarios, roles y contraseñas | ✓ | | | |
+| Estadísticas y auditoría | ✓ | | | |
 
 ## Cómo correrla en tu computadora
 
