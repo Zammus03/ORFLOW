@@ -61,21 +61,21 @@ describe("ajustes del caso", () => {
     ).rejects.toThrow(/asignado/);
     const surgeryId = await medico.as.mutation(api.surgeries.propose, { caseId, procedure: "Enterotomía" });
     let d = await medico.as.query(api.cases.get, { caseId });
-    const s = d.surgeries[0];
+    const s = d.surgeries[0]!;
     expect(s.status).toBe("propuesta");
     expect(s.surgeonIdName).toBe("Medico");
-    const service = d.services.find((x: any) => x._id === s.serviceId);
+    const service = d.services.find((x: any) => x._id === s.serviceId)!;
     expect(service.authorization).toBe("pendiente");
     await expect(
       medico.as.mutation(api.surgeries.update, { surgeryId, status: "en_curso" }),
     ).rejects.toThrow(/autorizada/);
     await gerente.as.mutation(api.services.setAuthorization, {
-      serviceId: s.serviceId, authorization: "autorizado", note: "Por teléfono",
+      serviceId: s.serviceId!, authorization: "autorizado", note: "Por teléfono",
     });
     await medico.as.mutation(api.surgeries.update, { surgeryId, status: "realizada", result: "Sin complicaciones" });
     d = await medico.as.query(api.cases.get, { caseId });
     expect(d.surgeries[0].status).toBe("realizada");
-    expect(d.services.find((x: any) => x._id === s.serviceId).performed).toBe(true);
+    expect(d.services.find((x: any) => x._id === s.serviceId)!.performed).toBe(true);
     expect(d.events.some((e: any) => e.kind === "cirugia")).toBe(true);
   });
 });
