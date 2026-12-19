@@ -6,6 +6,9 @@ import {
   caseCode,
   clinicYear,
   logEvent,
+  managerIds,
+  notify,
+  petLabel,
   requireCaseWork,
   requireActor,
   requireCaseAccess,
@@ -44,6 +47,10 @@ async function summarize(ctx: QueryCtx, c: Doc<"cases">) {
     clinicalStatus: c.clinicalStatus ?? "pendiente",
     priority: c.priority ?? "normal",
     sex: pet?.sex ?? "desconocido",
+    ageYears: pet?.ageYears,
+    ageMonths: pet?.ageMonths,
+    ageApprox: pet?.ageApprox ?? false,
+    weightShown: c.weight ?? c.exam?.peso ?? null,
     studiesPending: studies.filter((s) => s.status === "solicitado" || s.status === "en_proceso").length,
     reportsInReview: reports.filter((r) => r.status === "en_revision").length,
     petName: pet?.name ?? "",
@@ -99,6 +106,7 @@ export const get = query({
       ctx.db.query("prescriptions").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
       ctx.db.query("reports").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
     ]);
+    const hospitalNotes = await ctx.db.query("hospitalNotes").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect();
     const withName = async <T extends Record<string, any>>(doc: T, key: keyof T & string) => ({
       ...doc,
       [`${key}Name`]: await nameOf(ctx, doc[key]),
@@ -115,6 +123,7 @@ export const get = query({
       studies: await Promise.all(studies.map((x) => withName(x, "requestedBy"))),
       externals: await Promise.all(externals.map((x) => withName(x, "requestedBy"))),
       prescriptions: await Promise.all(prescriptions.map((x) => withName(x, "authorId"))),
+      hospitalNotes: await Promise.all(hospitalNotes.map((x) => withName(x, "authorId"))),
       reports: await Promise.all(
         reports.map(async (r) => ({
           ...r,
@@ -268,7 +277,7 @@ export const create = mutation({
       status: "abierto",
       createdBy: actor.userId,
     });
-    await logEvent(ctx, actor, caseId, `Creó el caso ${code} (turno de ${SHIFT_LABEL[args.shift]})`);
+    await logEvent(ctx, actor, caseId, `Llegó el paciente. Caso ${code} (turno de ${SHIFT_LABEL[args.shift]})`, undefined, "llegada");
 
     for (const s of args.services) {
       if (!s.name.trim()) continue;
@@ -281,7 +290,11 @@ export const create = mutation({
       });
       await logEvent(ctx, actor, caseId, `Solicitó el servicio "${s.name.trim()}"`, serviceId);
     }
-    if (args.medicoId) await logEvent(ctx, actor, caseId, "Asignó médico");
+    if (args.medicoId) {
+      await logEvent(ctx, actor, caseId, "Asignó médico", undefined, "asignado");
+      const pet = await ctx.db.get(petId);
+      await notify(ctx, actor, [args.medicoId], `Te asignaron a ${petLabel(pet?.name, code)}`, caseId);
+    }
     return caseId;
   },
 });
@@ -306,7 +319,11 @@ export const assign = mutation({
     let label = "Quitó la asignación de médico";
     if (medicoId) label = `Asignó el caso a ${(await assertMedico(ctx, medicoId)).name}`;
     await ctx.db.patch(caseId, { medicoId });
-    await logEvent(ctx, actor, caseId, label);
+    await logEvent(ctx, actor, caseId, label, undefined, medicoId ? "asignado" : undefined);
+    if (medicoId && medicoId !== c.medicoId) {
+      const pet = await ctx.db.get(c.petId);
+      await notify(ctx, actor, [medicoId], `Te asignaron a ${petLabel(pet?.name, displayCode(c))}`, caseId);
+    }
   },
 });
 
@@ -317,14 +334,25 @@ export const setClinicalStatus = mutation({
     const { actor, c } = await requireCaseWork(ctx, args.caseId, "cambiarEstadoClinico");
     if (c.status !== "abierto") throw new ConvexError("El caso no está abierto.");
     if ((c.clinicalStatus ?? "pendiente") === args.clinicalStatus) return;
-    await ctx.db.patch(c._id, { clinicalStatus: args.clinicalStatus });
-    const label = {
-      pendiente: "Regresó el caso a pendiente",
-      en_tratamiento: "Inició tratamiento",
-      hospitalizado: "Hospitalizó al paciente",
-      listo: "Marcó al paciente como listo",
-    }[args.clinicalStatus];
-    await logEvent(ctx, actor, c._id, label);
+    await ctx.db.patch(c._id, { clinicalStatus: args.clinicalStatus, statusChangedAt: Date.now() });
+    const [label, kind] = {
+      pendiente: ["Regresó el caso a pendiente", undefined],
+      en_tratamiento: ["Inició tratamiento", "tratamiento"],
+      hospitalizado: ["Hospitalizó al paciente", "hospitalizacion"],
+      listo: ["Marcó al paciente como listo", "listo"],
+      entregado: ["Registró el regreso del paciente", "regreso"],
+    }[args.clinicalStatus] as [string, Doc<"events">["kind"]];
+    await logEvent(ctx, actor, c._id, label, undefined, kind);
+    if (args.clinicalStatus === "listo" || args.clinicalStatus === "hospitalizado") {
+      const pet = await ctx.db.get(c.petId);
+      await notify(
+        ctx,
+        actor,
+        await managerIds(ctx),
+        `${petLabel(pet?.name, displayCode(c))}: ${label.toLowerCase()}`,
+        c._id,
+      );
+    }
   },
 });
 
@@ -415,10 +443,21 @@ export const inbox = query({
       ? await ctx.db.query("reports").withIndex("by_status", (q) => q.eq("status", "en_revision")).take(100)
       : [];
     const byId = new Map(cases.map((c) => [c._id, c]));
+    const approved = all
+      ? (await ctx.db.query("reports").withIndex("by_status", (q) => q.eq("status", "aprobado")).take(200)).filter((r) => !r.sentAt)
+      : [];
     return {
       reports: (
         await Promise.all(
           reportsInReview.map(async (r) => {
+            const c = byId.get(r.caseId);
+            return c ? { ...r, authorName: await nameOf(ctx, r.authorId), case: brief(c) } : null;
+          }),
+        )
+      ).filter((x) => x !== null),
+      porEnviar: (
+        await Promise.all(
+          approved.map(async (r) => {
             const c = byId.get(r.caseId);
             return c ? { ...r, authorName: await nameOf(ctx, r.authorId), case: brief(c) } : null;
           }),
@@ -431,6 +470,8 @@ export const inbox = query({
       enTratamiento: cases.filter((c) => c.clinicalStatus === "en_tratamiento").map(brief),
       hospitalizados: cases.filter((c) => c.clinicalStatus === "hospitalizado").map(brief),
       listos: cases.filter((c) => c.clinicalStatus === "listo").map(brief),
+      emergencias: cases.filter((c) => c.priority === "urgente").map(brief),
+      hoy: cases.filter((c) => sameClinicDay(c._creationTime, Date.now())).length,
     };
   },
 });
@@ -467,5 +508,58 @@ export const addComment = mutation({
     await requireCaseAccess(ctx, actor, caseId);
     if (!text.trim()) throw new ConvexError("El comentario está vacío.");
     await ctx.db.insert("comments", { caseId, userId: actor.userId, text: text.trim() });
+  },
+});
+
+function clinicDay(ms: number) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Tijuana" }).format(ms);
+}
+function sameClinicDay(a: number, b: number) {
+  return clinicDay(a) === clinicDay(b);
+}
+
+/**
+ * ¿Qué está haciendo cada médico? Paciente actual (el último que empezó a
+ * tratar), desde cuándo, y el siguiente pendiente por prioridad.
+ */
+export const doctorsBoard = query({
+  args: {},
+  handler: async (ctx) => {
+    await requirePermission(ctx, "asignarMedico");
+    const medicos = (
+      await ctx.db.query("profiles").withIndex("by_role", (q) => q.eq("role", "medico")).collect()
+    ).filter((p) => p.active);
+    const rank = { urgente: 0, alta: 1, normal: 2, baja: 3 } as const;
+    return await Promise.all(
+      medicos.map(async (m) => {
+        const open = await ctx.db
+          .query("cases")
+          .withIndex("by_medico_status", (q) => q.eq("medicoId", m.userId).eq("status", "abierto"))
+          .collect();
+        const petName = async (c: Doc<"cases"> | undefined) =>
+          c ? { _id: c._id, code: displayCode(c), petName: (await ctx.db.get(c.petId))?.name ?? "" } : null;
+        const treating = open
+          .filter((c) => c.clinicalStatus === "en_tratamiento")
+          .sort((a, b) => (b.statusChangedAt ?? b._creationTime) - (a.statusChangedAt ?? a._creationTime));
+        const next = open
+          .filter((c) => (c.clinicalStatus ?? "pendiente") === "pendiente")
+          .sort((a, b) => rank[a.priority ?? "normal"] - rank[b.priority ?? "normal"] || a._creationTime - b._creationTime);
+        const current = treating[0];
+        return {
+          userId: m.userId,
+          name: m.name,
+          shift: m.shift ?? null,
+          current: await petName(current),
+          since: current ? (current.statusChangedAt ?? current._creationTime) : null,
+          next: await petName(next[0]),
+          counts: {
+            total: open.length,
+            pendientes: next.length,
+            tratamiento: treating.length,
+            hospitalizados: open.filter((c) => c.clinicalStatus === "hospitalizado").length,
+          },
+        };
+      }),
+    );
   },
 });

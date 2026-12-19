@@ -9,7 +9,8 @@ fue **solicitado**, **autorizado** por el propietario y **realizado**.
 ## Qué hace esta primera versión
 
 - Inicio de sesión con correo y contraseña.
-- La **primera cuenta** que se crea queda como administrador. Después, el
+- Sin registro público ni selector de rol: el sistema sabe el rol al entrar.
+  El primer administrador se crea desde la terminal; después, el
   administrador da de alta al equipo en **Usuarios** (nombre, correo, rol y
   contraseña temporal). Cada persona cambia su contraseña la primera vez que
   entra. Si alguien la olvida, el administrador le genera una nueva.
@@ -51,6 +52,27 @@ fue **solicitado**, **autorizado** por el propietario y **realizado**.
 - Bandeja: reportes por revisar, autorizaciones, estudios, pendientes, en
   tratamiento, hospitalizados y listos. El médico ve la misma bandeja con
   sus casos.
+
+### Páginas (dic 2026)
+
+- **Login:** logo, correo, contraseña y las frases de OrFlow.
+- **Inicio del médico:** resumen (mis pacientes, pendientes, en tratamiento,
+  esperando autorización, hospitalizados, listos) y tarjetas de pacientes.
+- **Caso:** cabecera, datos rápidos, información de San Diego, línea de
+  actividad (llegó, asignado, consulta, estudio, diagnóstico, tratamiento,
+  reporte, autorización, listo, regreso) y acciones directas.
+- **Reportar:** grabar video o tomar foto desde el celular, subir video,
+  foto o PDF, y texto. Médico, caso, fecha y hora se registran solos.
+- **Hospitalización:** estado actual, alimentación, medicamentos,
+  observaciones y línea de evolución (incidentes, reportes de día y noche).
+- **Inicio del manager:** resumen del día y qué está haciendo cada médico.
+- **Bandeja tipo correo:** reportes, autorizaciones, traducciones (cuando
+  haya IA), emergencias y pendientes.
+- **Revisión de reporte:** video, texto del médico y mensaje para el
+  propietario. El manager lo envía él mismo y lo marca como enviado.
+- **Autorizaciones:** aprobar, aprobado por teléfono, en conversación o
+  rechazar; el médico recibe un aviso.
+- **Notificaciones** en la campana de arriba.
 
 ## Quién puede hacer qué
 
@@ -98,7 +120,14 @@ Y para ver la app:
 npm run dev             # abre http://localhost:5173
 ```
 
-Crea tu cuenta: como es la primera, queda como administrador.
+No hay registro en la pantalla de inicio. En una instalación nueva, crea al
+primer administrador desde la terminal (solo funciona si no hay usuarios):
+
+```sh
+npx convex run setup:createFirstAdmin '{"name":"Tu nombre","email":"tu@correo.com","password":"una-contraseña"}'
+```
+
+Después ese administrador da de alta al resto del equipo en **Usuarios**.
 
 ## Comandos
 

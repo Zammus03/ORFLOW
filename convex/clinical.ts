@@ -17,7 +17,7 @@ export const saveHistory = mutation({
   handler: async (ctx, args) => {
     const { actor } = await requireCaseWork(ctx, args.caseId, "registrarClinica");
     await ctx.db.patch(args.caseId, { history: clean(args.history) });
-    await logEvent(ctx, actor, args.caseId, "Actualizó la anamnesis");
+    await logEvent(ctx, actor, args.caseId, "Actualizó la anamnesis", undefined, "consulta");
   },
 });
 
@@ -26,7 +26,7 @@ export const saveExam = mutation({
   handler: async (ctx, args) => {
     const { actor } = await requireCaseWork(ctx, args.caseId, "registrarClinica");
     await ctx.db.patch(args.caseId, { exam: clean(args.exam) });
-    await logEvent(ctx, actor, args.caseId, "Actualizó el examen físico");
+    await logEvent(ctx, actor, args.caseId, "Actualizó el examen físico", undefined, "consulta");
   },
 });
 

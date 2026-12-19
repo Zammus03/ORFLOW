@@ -23,8 +23,10 @@ import { canEditClinical, ExamCard, HistoryCard } from "./Clinical";
 import { Attachments } from "./Attachments";
 import { canWork, ExternalsCard, PrescriptionsCard, ReportsCard, StudiesCard } from "./Work";
 import { IntakeCard } from "./Intake";
+import { Timeline } from "./Timeline";
+import { HospitalCard } from "./Hospital";
 
-type Panel = "reporte" | "receta" | "estudio" | "externo" | null;
+type Panel = "reporte" | "receta" | "estudio" | "externo" | "autorizacion" | null;
 
 type AuthValue = keyof typeof AUTH_LABEL;
 
@@ -59,6 +61,7 @@ export function CaseDetail({
   const [error, setError] = useState<string | null>(null);
   const [newService, setNewService] = useState("");
   const [newServiceAuth, setNewServiceAuth] = useState(true);
+  const [newServiceReason, setNewServiceReason] = useState("");
   const [comment, setComment] = useState("");
 
   async function run(fn: () => Promise<unknown>) {
@@ -87,6 +90,7 @@ export function CaseDetail({
   };
   const status = c.clinicalStatus as ClinicalStatus;
   const mayChangeStatus = canWork(me, c, "cambiarEstadoClinico");
+  const isMineCase = me.role !== "medico" || c.medicoId === me.userId;
 
   return (
     <section className="detail">
@@ -119,17 +123,26 @@ export function CaseDetail({
           )}
           {canWork(me, c, "registrarClinica") && <button onClick={() => go("reporte", "reportes")}>Subir reporte</button>}
           {can(me, "comentar") && <button onClick={() => go(null, "notas")}>Agregar comentario</button>}
+          {open && can(me, "agregarServicio") && isMineCase && (
+            <button onClick={() => { setNewServiceAuth(true); go("autorizacion", "servicios"); }}>Solicitar autorización</button>
+          )}
+          {can(me, "registrarHospital") && isMineCase && open && (
+            <button onClick={() => go(null, status === "hospitalizado" || data.hospitalNotes.length ? "hospital" : "notas")}>Agregar evolución</button>
+          )}
           {canWork(me, c, "registrarClinica") && <button onClick={() => go("receta", "recetas")}>Receta</button>}
           {canWork(me, c, "gestionarEstudios") && <button onClick={() => go("estudio", "estudios")}>Solicitar estudio</button>}
           {canWork(me, c, "gestionarEstudios") && <button onClick={() => go("externo", "externos")}>Especialista / externo</button>}
-          {mayChangeStatus && status !== "hospitalizado" && (
+          {mayChangeStatus && status !== "hospitalizado" && status !== "entregado" && (
             <button onClick={() => run(() => setClinicalStatus({ caseId, clinicalStatus: "hospitalizado" }))}>Hospitalizar</button>
           )}
-          {mayChangeStatus && status !== "listo" && status !== "pendiente" && (
+          {mayChangeStatus && status !== "listo" && status !== "pendiente" && status !== "entregado" && (
             <button onClick={() => run(() => setClinicalStatus({ caseId, clinicalStatus: "listo" }))}>Marcar listo</button>
           )}
           {mayChangeStatus && status === "hospitalizado" && (
             <button onClick={() => run(() => setClinicalStatus({ caseId, clinicalStatus: "en_tratamiento" }))}>Sacar de hospitalización</button>
+          )}
+          {mayChangeStatus && status === "listo" && (
+            <button onClick={() => run(() => setClinicalStatus({ caseId, clinicalStatus: "entregado" }))}>Registrar regreso</button>
           )}
         </div>
       </div>
@@ -137,6 +150,10 @@ export function CaseDetail({
       {error && <p className="error">{error}</p>}
 
       <IntakeCard me={me} c={c} pet={pet} owner={owner} run={run} />
+      <Timeline events={events} />
+      {(status === "hospitalizado" || data.hospitalNotes.length > 0) && (
+        <HospitalCard me={me} c={c} notes={data.hospitalNotes} run={run} />
+      )}
 
       {can(me, "asignarMedico") || can(me, "cambiarEstadoCaso") || mayChangeStatus ? (
         <div className="card no-print">
@@ -200,7 +217,7 @@ export function CaseDetail({
       <ReportsCard {...panelProps("reporte")} onPrint={onPrintReport} />
       <StudiesCard {...panelProps("estudio")} />
 
-      <div className="card">
+      <div className={`card ${panel === "autorizacion" ? "focus" : ""}`} id="servicios">
         <h3>Servicios y autorizaciones</h3>
         {services.length === 0 && <p className="muted">Sin servicios.</p>}
         <ul className="services">
@@ -246,8 +263,15 @@ export function CaseDetail({
             onSubmit={(e) => {
               e.preventDefault();
               run(async () => {
-                await addService({ caseId, name: newService, requiresAuth: managesAuth ? newServiceAuth : true });
+                await addService({
+                  caseId,
+                  name: newService,
+                  requiresAuth: managesAuth ? newServiceAuth : true,
+                  reason: newServiceReason || undefined,
+                });
                 setNewService("");
+                setNewServiceReason("");
+                setPanel(null);
               });
             }}
           >
@@ -255,6 +279,11 @@ export function CaseDetail({
               placeholder={managesAuth ? "Agregar servicio" : "Solicitar servicio adicional"}
               value={newService}
               onChange={(e) => setNewService(e.target.value)}
+            />
+            <input
+              placeholder="Motivo (para el propietario)"
+              value={newServiceReason}
+              onChange={(e) => setNewServiceReason(e.target.value)}
             />
             {managesAuth && (
               <label className="check">
@@ -308,16 +337,6 @@ export function CaseDetail({
         )}
       </div>
 
-      <details className="card">
-        <summary>Historial de cambios ({events.length})</summary>
-        <ul className="history">
-          {[...events].reverse().map((ev: any) => (
-            <li key={ev._id}>
-              <small className="muted">{fmtDate(ev._creationTime)}</small> {ev.userName}: {ev.action}
-            </li>
-          ))}
-        </ul>
-      </details>
     </section>
   );
 }

@@ -25,6 +25,8 @@ export const PERMISSIONS = {
   cambiarEstadoClinico: ["admin", "gerente", "medico"],
   // Solicitar estudios e interconsultas, registrar resultados y adjuntar archivos.
   gestionarEstudios: ["admin", "gerente", "medico", "asistente"],
+  // Notas de hospitalización (evolución, incidentes, reportes de turno).
+  registrarHospital: ["admin", "gerente", "medico", "asistente"],
   // Información de San Diego.
   editarIngreso: ["admin", "gerente", "asistente"],
   revisarReporte: ["admin", "gerente"],
@@ -85,8 +87,40 @@ export async function logEvent(
   caseId: Id<"cases">,
   action: string,
   serviceId?: Id<"services">,
+  kind?: Doc<"events">["kind"],
 ) {
-  await ctx.db.insert("events", { caseId, serviceId, userId: actor.userId, action });
+  await ctx.db.insert("events", { caseId, serviceId, userId: actor.userId, action, kind });
+}
+
+/** Avisos dentro de la app. Nunca se avisa a quien hizo la acción. */
+export async function notify(
+  ctx: MutationCtx,
+  actor: Actor | null,
+  userIds: (Id<"users"> | undefined)[],
+  text: string,
+  caseId?: Id<"cases">,
+) {
+  const unique = [...new Set(userIds.filter((u): u is Id<"users"> => !!u && u !== actor?.userId))];
+  for (const userId of unique) {
+    await ctx.db.insert("notifications", { userId, caseId, text, read: false });
+  }
+}
+
+/** Gerentes y administradores activos, para avisarles. */
+export async function managerIds(ctx: QueryCtx | MutationCtx): Promise<Id<"users">[]> {
+  const ids: Id<"users">[] = [];
+  for (const role of ["gerente", "admin"] as const) {
+    const ps = await ctx.db
+      .query("profiles")
+      .withIndex("by_role", (q) => q.eq("role", role))
+      .collect();
+    ids.push(...ps.filter((p) => p.active).map((p) => p.userId));
+  }
+  return ids;
+}
+
+export function petLabel(petName: string | undefined, code: string) {
+  return `${petName ?? "Paciente"} (${code})`;
 }
 
 /**

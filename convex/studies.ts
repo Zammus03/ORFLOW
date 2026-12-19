@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
-import { logEvent, requireCaseWork } from "./lib/access";
+import { caseCode, clinicYear, logEvent, notify, petLabel, requireCaseWork } from "./lib/access";
 import { studyStatus, studyType } from "./schema";
 
 export const STUDY_LABEL = {
@@ -25,7 +25,7 @@ export const request = mutation({
       requestedBy: actor.userId,
       status: "solicitado",
     });
-    await logEvent(ctx, actor, c._id, `Solicitó ${STUDY_LABEL[args.type]}: ${args.reason.trim()}`);
+    await logEvent(ctx, actor, c._id, `Solicitó ${STUDY_LABEL[args.type]}: ${args.reason.trim()}`, undefined, "estudio");
     return id;
   },
 });
@@ -52,7 +52,20 @@ export const update = mutation({
       ...(gotResult ? { resultBy: actor.userId, resultAt: Date.now() } : {}),
     });
     if (s.status !== args.status) {
-      await logEvent(ctx, actor, s.caseId, `${STUDY_LABEL[s.type]}: ${args.status.replace("_", " ")}`);
+      await logEvent(ctx, actor, s.caseId, `${STUDY_LABEL[s.type]}: ${args.status.replace("_", " ")}`, undefined, "estudio");
+    }
+    if (gotResult) {
+      const c = await ctx.db.get(s.caseId);
+      const pet = c && (await ctx.db.get(c.petId));
+      if (c) {
+        await notify(
+          ctx,
+          actor,
+          [c.medicoId, s.requestedBy],
+          `Resultado disponible: ${STUDY_LABEL[s.type]} de ${petLabel(pet?.name, c.code ?? caseCode(clinicYear(c._creationTime), c.folio))}`,
+          c._id,
+        );
+      }
     }
   },
 });

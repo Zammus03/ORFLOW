@@ -1,30 +1,26 @@
 import { FormEvent, useState } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { useQuery } from "convex/react";
-import { api } from "../convex/_generated/api";
+import { Logo } from "./Logo";
 
+/**
+ * Solo correo y contraseña. Sin registro ni selector de rol: el sistema sabe
+ * el rol de cada persona después de que entra.
+ */
 export function Login() {
   const { signIn } = useAuthActions();
-  const [flow, setFlow] = useState<"signIn" | "signUp">("signIn");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Con un administrador ya creado, las cuentas las da de alta él.
-  const setupDone = useQuery(api.users.setupDone, {});
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
     setBusy(true);
     const data = new FormData(e.currentTarget);
-    data.set("flow", flow);
+    data.set("flow", "signIn");
     try {
       await signIn("password", data);
     } catch {
-      setError(
-        flow === "signIn"
-          ? "Correo o contraseña incorrectos."
-          : "No se pudo crear la cuenta. Revisa que la contraseña tenga al menos 8 caracteres o que el correo no esté registrado.",
-      );
+      setError("Correo o contraseña incorrectos.");
     } finally {
       setBusy(false);
     }
@@ -33,45 +29,26 @@ export function Login() {
   return (
     <div className="login">
       <form className="card" onSubmit={onSubmit}>
-        <h1>OrFlow</h1>
-        <p className="muted">Organizando para tener más.</p>
-        {flow === "signUp" && (
-          <label>
-            Nombre completo
-            <input name="name" required autoComplete="name" />
-          </label>
-        )}
+        <div className="login-brand">
+          <Logo />
+          <div>
+            <h1>OrFlow</h1>
+            <p className="muted">Organizando para tener más.</p>
+          </div>
+        </div>
         <label>
-          Correo
+          Email
           <input name="email" type="email" required autoComplete="email" />
         </label>
         <label>
           Contraseña
-          <input
-            name="password"
-            type="password"
-            required
-            minLength={8}
-            autoComplete={flow === "signIn" ? "current-password" : "new-password"}
-          />
+          <input name="password" type="password" required autoComplete="current-password" />
         </label>
         {error && <p className="error">{error}</p>}
-        <button className="primary" disabled={busy}>
-          {flow === "signIn" ? "Entrar" : "Crear cuenta"}
-        </button>
-        {setupDone === false && (
-        <button
-          type="button"
-          className="link"
-          onClick={() => setFlow(flow === "signIn" ? "signUp" : "signIn")}
-        >
-          {flow === "signIn" ? "Primera vez: crear la cuenta del administrador" : "Ya tengo cuenta"}
-        </button>
-        )}
-        {setupDone && (
-          <p className="muted small">¿No tienes cuenta u olvidaste tu contraseña? Pídesela al administrador.</p>
-        )}
+        <button className="primary" disabled={busy}>Entrar</button>
+        <p className="muted small">¿No tienes cuenta u olvidaste tu contraseña? Pídesela al administrador.</p>
       </form>
+      <p className="motto">“Automatizamos procesos, no decisiones.”</p>
     </div>
   );
 }

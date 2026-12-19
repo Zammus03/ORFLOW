@@ -58,3 +58,14 @@ it("el admin da de alta a un médico que debe cambiar su contraseña", async () 
   await admin.action(api.accounts.resetPassword, { profileId: profile._id, tempPassword: "reinicio123" });
   expect((await ruiz.query(api.users.me, {}))?.mustChangePassword).toBe(true);
 });
+
+it("no hay registro público y el primer admin solo se crea una vez", async () => {
+  const t = convexTest(schema, modules);
+  const { internal } = await import("./_generated/api");
+  await t.action(internal.setup.createFirstAdmin, { name: "Oscar", email: "o@vet.mx", password: "segura123" });
+  const profiles = await t.run((ctx) => ctx.db.query("profiles").collect());
+  expect(profiles.map((p) => p.role)).toEqual(["admin"]);
+  await expect(
+    t.action(internal.setup.createFirstAdmin, { name: "X", email: "x@vet.mx", password: "segura123" }),
+  ).rejects.toThrow(/Ya hay usuarios/);
+});

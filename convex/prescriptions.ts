@@ -33,7 +33,7 @@ export const create = mutation({
       items,
       indications: args.indications?.trim() || undefined,
     });
-    await logEvent(ctx, actor, c._id, `Hizo una receta: ${items.map((i) => i.medication).join(", ")}`);
+    await logEvent(ctx, actor, c._id, `Hizo una receta: ${items.map((i) => i.medication).join(", ")}`, undefined, "tratamiento");
     return id;
   },
 });

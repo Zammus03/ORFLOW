@@ -17,8 +17,34 @@ export const staffShift = v.union(v.literal("dia"), v.literal("noche"), v.litera
 export const authorization = v.union(
   v.literal("no_requiere"),
   v.literal("pendiente"),
+  v.literal("en_conversacion"),
   v.literal("autorizado"),
   v.literal("rechazado"),
+);
+
+// Hitos de la línea de actividad del caso.
+export const eventKind = v.union(
+  v.literal("llegada"),
+  v.literal("asignado"),
+  v.literal("consulta"),
+  v.literal("estudio"),
+  v.literal("diagnostico"),
+  v.literal("tratamiento"),
+  v.literal("reporte"),
+  v.literal("autorizacion"),
+  v.literal("hospitalizacion"),
+  v.literal("listo"),
+  v.literal("regreso"),
+);
+
+export const hospitalNoteKind = v.union(
+  v.literal("evolucion"),
+  v.literal("alimentacion"),
+  v.literal("medicamento"),
+  v.literal("incidente"),
+  v.literal("observacion"),
+  v.literal("reporte_dia"),
+  v.literal("reporte_noche"),
 );
 
 const optionalText = v.optional(v.string());
@@ -76,6 +102,7 @@ export const clinicalStatus = v.union(
   v.literal("en_tratamiento"),
   v.literal("hospitalizado"),
   v.literal("listo"),
+  v.literal("entregado"), // regresó con su dueño / a San Diego
 );
 
 export const studyType = v.union(
@@ -162,6 +189,16 @@ export default defineSchema({
     code: v.optional(v.string()),
     priority: v.optional(priority),
     clinicalStatus: v.optional(clinicalStatus),
+    statusChangedAt: v.optional(v.number()),
+    // Resumen actual de la hospitalización.
+    hospital: v.optional(
+      v.object({
+        estado: v.optional(v.string()),
+        alimentacion: v.optional(v.string()),
+        medicamentos: v.optional(v.string()),
+        observaciones: v.optional(v.string()),
+      }),
+    ),
     weight: v.optional(v.string()), // peso al ingreso
     // Información que llega del lado de San Diego.
     sdComments: v.optional(v.string()),
@@ -191,6 +228,7 @@ export default defineSchema({
   services: defineTable({
     caseId: v.id("cases"),
     name: v.string(),
+    reason: v.optional(v.string()),
     requestedBy: v.id("users"),
     authorization,
     authorizationBy: v.optional(v.id("users")),
@@ -251,6 +289,10 @@ export default defineSchema({
     authorId: v.id("users"),
     studyId: v.optional(v.id("studies")),
     status: reviewStatus,
+    // Lo que el manager le manda al propietario (lo envía él, no el sistema).
+    ownerMessage: v.optional(v.string()),
+    sentAt: v.optional(v.number()),
+    sentBy: v.optional(v.id("users")),
     submittedAt: v.optional(v.number()),
     reviewedBy: v.optional(v.id("users")),
     reviewedAt: v.optional(v.number()),
@@ -285,7 +327,22 @@ export default defineSchema({
     serviceId: v.optional(v.id("services")),
     userId: v.id("users"),
     action: v.string(),
+    kind: v.optional(eventKind),
   }).index("by_case", ["caseId"]),
+
+  hospitalNotes: defineTable({
+    caseId: v.id("cases"),
+    kind: hospitalNoteKind,
+    text: v.string(),
+    authorId: v.id("users"),
+  }).index("by_case", ["caseId"]),
+
+  notifications: defineTable({
+    userId: v.id("users"),
+    caseId: v.optional(v.id("cases")),
+    text: v.string(),
+    read: v.boolean(),
+  }).index("by_user_read", ["userId", "read"]),
 
   counters: defineTable({
     name: v.string(),

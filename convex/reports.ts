@@ -1,7 +1,8 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, MutationCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
-import { logEvent, requireCaseWork, requirePermission } from "./lib/access";
+import { caseCode, clinicYear, logEvent, managerIds, notify, petLabel, requireCaseWork, requirePermission } from "./lib/access";
+import { Doc } from "./_generated/dataModel";
 import { reportType } from "./schema";
 
 export const REPORT_TYPE_LABEL = {
@@ -36,7 +37,7 @@ export const create = mutation({
       studyId: args.studyId,
       status: "borrador",
     });
-    await logEvent(ctx, actor, c._id, `Empezó un reporte de ${REPORT_TYPE_LABEL[args.type].toLowerCase()}`);
+    await logEvent(ctx, actor, c._id, `Empezó un reporte de ${REPORT_TYPE_LABEL[args.type].toLowerCase()}`, undefined, args.type === "diagnostico" ? "diagnostico" : "reporte");
     return id;
   },
 });
@@ -70,7 +71,8 @@ export const submit = mutation({
       throw new ConvexError("El reporte está vacío: escribe algo o adjunta un video.");
     }
     await ctx.db.patch(r._id, { status: "en_revision", submittedAt: Date.now() });
-    await logEvent(ctx, actor, r.caseId, `Envió a revisión el reporte de ${REPORT_TYPE_LABEL[r.type].toLowerCase()}`);
+    await logEvent(ctx, actor, r.caseId, `Envió a revisión el reporte de ${REPORT_TYPE_LABEL[r.type].toLowerCase()}`, undefined, "reporte");
+    await notify(ctx, actor, await managerIds(ctx), `Reporte por revisar: ${REPORT_TYPE_LABEL[r.type]} de ${await label(ctx, r.caseId)}`, r.caseId);
   },
 });
 
@@ -98,12 +100,69 @@ export const review = mutation({
       reviewedAt: Date.now(),
       reviewNote: note?.trim() || undefined,
     });
-    const label = { aprobar: "Aprobó", devolver: "Devolvió", reabrir: "Reabrió" }[decision];
+    const verb = { aprobar: "Aprobó", devolver: "Devolvió", reabrir: "Reabrió" }[decision];
     await logEvent(
       ctx,
       actor,
       r.caseId,
-      `${label} el reporte de ${REPORT_TYPE_LABEL[r.type].toLowerCase()}${note?.trim() ? `: ${note.trim()}` : ""}`,
+      `${verb} el reporte de ${REPORT_TYPE_LABEL[r.type].toLowerCase()}${note?.trim() ? `: ${note.trim()}` : ""}`,
+      undefined,
+      "reporte",
     );
+    await notify(
+      ctx,
+      actor,
+      [r.authorId],
+      `${verb} tu reporte de ${REPORT_TYPE_LABEL[r.type].toLowerCase()} de ${await label(ctx, r.caseId)}${note?.trim() ? `: ${note.trim()}` : ""}`,
+      r.caseId,
+    );
+  },
+});
+
+async function label(ctx: MutationCtx, caseId: Id<"cases">) {
+  const c: Doc<"cases"> | null = await ctx.db.get(caseId);
+  if (!c) return "";
+  const pet = await ctx.db.get(c.petId);
+  return petLabel(pet?.name, c.code ?? caseCode(clinicYear(c._creationTime), c.folio));
+}
+
+/**
+ * El manager corrige el texto y prepara el mensaje para el propietario.
+ * El texto del médico solo se corrige mientras está en revisión.
+ */
+export const managerEdit = mutation({
+  args: { reportId: v.id("reports"), body: v.optional(v.string()), ownerMessage: v.string() },
+  handler: async (ctx, args) => {
+    const actor = await requirePermission(ctx, "revisarReporte");
+    const r = await ctx.db.get(args.reportId);
+    if (!r) throw new ConvexError("El reporte no existe.");
+    if (r.sentAt) throw new ConvexError("Este reporte ya se envió al propietario.");
+    if (args.body !== undefined && r.status !== "en_revision") {
+      throw new ConvexError("El texto del médico solo se corrige mientras está en revisión.");
+    }
+    await ctx.db.patch(r._id, {
+      ownerMessage: args.ownerMessage.trim() || undefined,
+      ...(args.body !== undefined ? { body: args.body.trim() } : {}),
+    });
+    if (args.body !== undefined && args.body.trim() !== r.body) {
+      await logEvent(ctx, actor, r.caseId, `Corrigió el reporte de ${REPORT_TYPE_LABEL[r.type].toLowerCase()}`);
+    }
+  },
+});
+
+/**
+ * Registra que el manager ya le mandó el reporte al propietario (por
+ * WhatsApp, correo o en persona). OrFlow no envía nada por su cuenta.
+ */
+export const markSent = mutation({
+  args: { reportId: v.id("reports") },
+  handler: async (ctx, { reportId }) => {
+    const actor = await requirePermission(ctx, "revisarReporte");
+    const r = await ctx.db.get(reportId);
+    if (!r) throw new ConvexError("El reporte no existe.");
+    if (r.status !== "aprobado") throw new ConvexError("Primero aprueba el reporte.");
+    if (r.sentAt) return;
+    await ctx.db.patch(r._id, { sentAt: Date.now(), sentBy: actor.userId });
+    await logEvent(ctx, actor, r.caseId, `Envió al propietario el reporte de ${REPORT_TYPE_LABEL[r.type].toLowerCase()}`, undefined, "reporte");
   },
 });

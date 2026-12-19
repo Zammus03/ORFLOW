@@ -145,3 +145,70 @@ describe("recetas y reportes", () => {
     ).rejects.toThrow(/videos, fotos o PDF/);
   });
 });
+
+describe("avisos, autorizaciones, hospitalización y envío", () => {
+  it("el médico recibe aviso al asignarle un caso y cuando cambia una autorización", async () => {
+    const { gerente, medico, caseId } = await setup();
+    let mine = await medico.as.query(api.notifications.mine, {});
+    expect(mine.items[0].text).toMatch(/Te asignaron a Toby/);
+    await medico.as.mutation(api.services.add, { caseId, name: "Cirugía", requiresAuth: true, reason: "Ligamento" });
+    const pending = await gerente.as.query(api.services.pending, {});
+    expect(pending).toHaveLength(1);
+    expect(pending[0].reason).toBe("Ligamento");
+    expect((await gerente.as.query(api.notifications.mine, {})).unreadCount).toBe(1);
+    await gerente.as.mutation(api.services.setAuthorization, { serviceId: pending[0]._id, authorization: "en_conversacion", note: "Lo piensa" });
+    expect(await gerente.as.query(api.services.pending, {})).toHaveLength(1);
+    await gerente.as.mutation(api.services.setAuthorization, { serviceId: pending[0]._id, authorization: "autorizado", note: "Aprobado por teléfono" });
+    expect(await gerente.as.query(api.services.pending, {})).toHaveLength(0);
+    mine = await medico.as.query(api.notifications.mine, {});
+    expect(mine.items[0].text).toMatch(/Cirugía de Toby.*autorizado/);
+    await medico.as.mutation(api.notifications.markRead, {});
+    expect((await medico.as.query(api.notifications.mine, {})).unreadCount).toBe(0);
+  });
+
+  it("hospitalización con evolución; un incidente avisa al manager", async () => {
+    const { gerente, medico, asistente, caseId } = await setup();
+    await medico.as.mutation(api.cases.setClinicalStatus, { caseId, clinicalStatus: "hospitalizado" });
+    await medico.as.mutation(api.hospital.saveSummary, { caseId, estado: "Estable", alimentacion: "Ayuno" });
+    await asistente.as.mutation(api.hospital.addNote, { caseId, kind: "reporte_noche", text: "Durmió bien" });
+    const before = (await gerente.as.query(api.notifications.mine, {})).unreadCount;
+    await asistente.as.mutation(api.hospital.addNote, { caseId, kind: "incidente", text: "Se quitó la vía" });
+    expect((await gerente.as.query(api.notifications.mine, {})).unreadCount).toBe(before + 1);
+    const d = await gerente.as.query(api.cases.get, { caseId });
+    expect(d.case.hospital).toEqual({ estado: "Estable", alimentacion: "Ayuno" });
+    expect(d.hospitalNotes.map((n: any) => n.kind)).toEqual(["reporte_noche", "incidente"]);
+    expect(d.events.some((e: any) => e.kind === "hospitalizacion")).toBe(true);
+  });
+
+  it("el manager prepara el mensaje, aprueba y registra el envío", async () => {
+    const { gerente, medico, caseId } = await setup();
+    const reportId = await medico.as.mutation(api.reports.create, { caseId, type: "evolucion", body: "Va bien" });
+    await medico.as.mutation(api.reports.submit, { reportId });
+    await expect(gerente.as.mutation(api.reports.markSent, { reportId })).rejects.toThrow(/aprueba/);
+    await gerente.as.mutation(api.reports.managerEdit, { reportId, body: "Va muy bien", ownerMessage: "Hola Ana" });
+    await gerente.as.mutation(api.reports.review, { reportId, decision: "aprobar" });
+    await expect(
+      gerente.as.mutation(api.reports.managerEdit, { reportId, body: "otro", ownerMessage: "Hola" }),
+    ).rejects.toThrow(/en revisión/);
+    expect((await gerente.as.query(api.cases.inbox, {})).porEnviar).toHaveLength(1);
+    await gerente.as.mutation(api.reports.markSent, { reportId });
+    const d = await gerente.as.query(api.cases.get, { caseId });
+    expect(d.reports[0].body).toBe("Va muy bien");
+    expect(d.reports[0].sentAt).toBeTypeOf("number");
+    expect((await gerente.as.query(api.cases.inbox, {})).porEnviar).toHaveLength(0);
+    expect((await medico.as.query(api.notifications.mine, {})).items[0].text).toMatch(/Aprobó tu reporte/);
+  });
+
+  it("el tablero dice qué hace cada médico", async () => {
+    const { gerente, medico, caseId } = await setup();
+    let board = await gerente.as.query(api.cases.doctorsBoard, {});
+    const row = (): any => board.find((b: any) => b.name === "Medico");
+    expect(row().current).toBeNull();
+    expect(row().next._id).toBe(caseId);
+    await medico.as.mutation(api.cases.setClinicalStatus, { caseId, clinicalStatus: "en_tratamiento" });
+    board = await gerente.as.query(api.cases.doctorsBoard, {});
+    expect(row().current._id).toBe(caseId);
+    expect(row().since).toBeTypeOf("number");
+    await expect(medico.as.query(api.cases.doctorsBoard, {})).rejects.toThrow(/permiso/);
+  });
+});

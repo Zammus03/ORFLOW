@@ -14,6 +14,7 @@ export type Permission =
   | "cambiarEstadoClinico"
   | "gestionarEstudios"
   | "editarIngreso"
+  | "registrarHospital"
   | "cambiarEstadoCaso"
   | "administrarUsuarios";
 
@@ -61,6 +62,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 export const AUTH_LABEL = {
   no_requiere: "No requiere autorización",
   pendiente: "Pendiente de autorización",
+  en_conversacion: "En conversación",
   autorizado: "Autorizado",
   rechazado: "Rechazado",
 } as const;
@@ -88,6 +90,7 @@ export const CLINICAL_LABEL = {
   en_tratamiento: "En tratamiento",
   hospitalizado: "Hospitalizado",
   listo: "Listo",
+  entregado: "Regresó",
 } as const;
 export type ClinicalStatus = keyof typeof CLINICAL_LABEL;
 

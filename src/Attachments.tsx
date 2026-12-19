@@ -38,7 +38,11 @@ export function Attachments({
   async function upload(e: FormEvent) {
     e.preventDefault();
     const file = fileRef.current?.files?.[0];
-    if (!file) return;
+    if (file) await send(file);
+  }
+
+  // Médico, paciente, caso, fecha y hora los registra el sistema solo.
+  async function send(file: File) {
     setError(null);
     setProgress(`Subiendo ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)…`);
     try {
@@ -92,6 +96,34 @@ export function Attachments({
       )}
       {editable && (
         <form className="row" onSubmit={upload}>
+          <label className="record-btn">
+            🎥 Grabar video
+            <input
+              type="file"
+              accept="video/*"
+              capture="environment"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void send(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <label className="record-btn">
+            📷 Tomar foto
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void send(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
           <input ref={fileRef} type="file" accept="video/*,image/*,application/pdf" />
           <input placeholder="Descripción (opcional)" value={description} onChange={(e) => setDescription(e.target.value)} />
           <button disabled={!!progress}>Adjuntar</button>

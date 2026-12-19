@@ -16,9 +16,12 @@ import type * as externals from "../externals.js";
 import type * as prescriptions from "../prescriptions.js";
 import type * as reports from "../reports.js";
 import type * as studies from "../studies.js";
+import type * as hospital from "../hospital.js";
+import type * as notifications from "../notifications.js";
 import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
 import type * as services from "../services.js";
+import type * as setup from "../setup.js";
 import type * as users from "../users.js";
 
 import type {
@@ -36,9 +39,12 @@ declare const fullApi: ApiFromModules<{
   prescriptions: typeof prescriptions;
   reports: typeof reports;
   studies: typeof studies;
+  hospital: typeof hospital;
+  notifications: typeof notifications;
   http: typeof http;
   "lib/access": typeof lib_access;
   services: typeof services;
+  setup: typeof setup;
   users: typeof users;
 }>;
 
