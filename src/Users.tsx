@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { Id } from "../convex/_generated/dataModel";
-import { errorText, Role, ROLE_LABEL } from "./lib";
+import { errorText, Role, ROLE_LABEL, SHIFT_LABEL, StaffShift } from "./lib";
 
 function randomPassword() {
   const chars = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -13,6 +13,7 @@ function randomPassword() {
 export function Users() {
   const users = useQuery(api.users.list, {}) as any[] | undefined;
   const setRole = useMutation(api.users.setRole);
+  const setShift = useMutation(api.users.setShift);
   const createStaff = useAction(api.accounts.createStaff);
   const resetPassword = useAction(api.accounts.resetPassword);
   const [error, setError] = useState<string | null>(null);
@@ -24,6 +25,15 @@ export function Users() {
     setError(null);
     try {
       await setRole({ profileId, role: role || undefined, active: active && !!role });
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function run(fn: () => Promise<unknown>) {
+    setError(null);
+    try {
+      await fn();
     } catch (e) {
       setError(errorText(e));
     }
@@ -42,6 +52,7 @@ export function Users() {
         name: String(f.get("name")),
         email,
         role: String(f.get("role")) as Role,
+        shift: (String(f.get("shift")) || undefined) as StaffShift | undefined,
         tempPassword: temp,
       });
       setNotice(
@@ -84,6 +95,14 @@ export function Users() {
               ))}
             </select>
           </label>
+          <label>
+            Turno
+            <select name="shift" defaultValue="dia">
+              {(Object.keys(SHIFT_LABEL) as StaffShift[]).map((s) => (
+                <option key={s} value={s}>{SHIFT_LABEL[s]}</option>
+              ))}
+            </select>
+          </label>
         </div>
         <div className="row">
           <label>
@@ -102,7 +121,7 @@ export function Users() {
         <h2>Equipo</h2>
         <table>
           <thead>
-            <tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Activo</th><th></th></tr>
+            <tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Turno</th><th>Activo</th><th></th></tr>
           </thead>
           <tbody>
             {users.map((u) => (
@@ -117,6 +136,21 @@ export function Users() {
                     <option value="">Sin rol</option>
                     {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
                       <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <select
+                    value={u.shift ?? ""}
+                    onChange={(e) =>
+                      run(() =>
+                        setShift({ profileId: u._id, shift: (e.target.value || undefined) as StaffShift | undefined }),
+                      )
+                    }
+                  >
+                    <option value="">Sin turno</option>
+                    {(Object.keys(SHIFT_LABEL) as StaffShift[]).map((s) => (
+                      <option key={s} value={s}>{SHIFT_LABEL[s]}</option>
                     ))}
                   </select>
                 </td>

@@ -2,16 +2,18 @@ import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { Id } from "../convex/_generated/dataModel";
-import { AUTH_LABEL, can, errorText, fmtAge, fmtDate, Me } from "./lib";
+import { AUTH_LABEL, can, errorText, fmtAge, fmtDate, Me, Shift, SHIFT_LABEL } from "./lib";
+import { sortByShift } from "./NewCase";
 
 type AuthValue = keyof typeof AUTH_LABEL;
 
 export function CaseDetail({ me, caseId, onBack }: { me: Me; caseId: Id<"cases">; onBack: () => void }) {
   const data = useQuery(api.cases.get, { caseId }) as any | undefined;
   const medicos = useQuery(api.users.medicos, can(me, "asignarMedico") ? {} : "skip") as
-    | { userId: Id<"users">; name: string }[]
+    | { userId: Id<"users">; name: string; shift: string | null }[]
     | undefined;
   const assign = useMutation(api.cases.assign);
+  const setShift = useMutation(api.cases.setShift);
   const setStatus = useMutation(api.cases.setStatus);
   const addService = useMutation(api.services.add);
   const setAuthorization = useMutation(api.services.setAuthorization);
@@ -69,6 +71,21 @@ export function CaseDetail({ me, caseId, onBack }: { me: Me; caseId: Id<"cases">
             <p className="muted">{[owner?.phone, owner?.email].filter(Boolean).join(" · ")}</p>
           </div>
           <div>
+            <h3>Turno</h3>
+            {can(me, "asignarMedico") ? (
+              <select
+                value={c.shift ?? ""}
+                onChange={(e) => run(() => setShift({ caseId, shift: e.target.value as Shift }))}
+              >
+                {!c.shift && <option value="">Sin turno</option>}
+                <option value="dia">{SHIFT_LABEL.dia}</option>
+                <option value="noche">{SHIFT_LABEL.noche}</option>
+              </select>
+            ) : (
+              <p>{c.shift ? SHIFT_LABEL[c.shift as Shift] : "Sin turno"}</p>
+            )}
+          </div>
+          <div>
             <h3>Médico</h3>
             {can(me, "asignarMedico") ? (
               <select
@@ -76,8 +93,11 @@ export function CaseDetail({ me, caseId, onBack }: { me: Me; caseId: Id<"cases">
                 onChange={(e) => run(() => assign({ caseId, medicoId: (e.target.value || undefined) as Id<"users"> | undefined }))}
               >
                 <option value="">Sin asignar</option>
-                {medicos?.map((m) => (
-                  <option key={m.userId} value={m.userId}>{m.name}</option>
+                {sortByShift(medicos, c.shift).map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {m.name}
+                    {m.shift ? ` · ${SHIFT_LABEL[m.shift as Shift | "ambos"]}` : ""}
+                  </option>
                 ))}
               </select>
             ) : (

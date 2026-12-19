@@ -19,12 +19,31 @@ export type Me = {
   role: Role | null;
   hasProfile: boolean;
   mustChangePassword: boolean;
+  shift: StaffShift | null;
   permissions: Record<Permission, readonly Role[]>;
 };
 
 /** Solo para mostrar u ocultar botones; el servidor vuelve a validar todo. */
 export function can(me: Me, p: Permission) {
   return !!me.role && me.permissions[p].includes(me.role);
+}
+
+export type Shift = "dia" | "noche";
+export type StaffShift = Shift | "ambos";
+
+export const SHIFT_LABEL: Record<StaffShift, string> = {
+  dia: "Día",
+  noche: "Noche",
+  ambos: "Ambos turnos",
+};
+
+/** Horario de los turnos (hora local). Cámbialo aquí si la clínica usa otro. */
+export const DAY_SHIFT_START = 8; // 8:00
+export const NIGHT_SHIFT_START = 20; // 20:00
+
+export function currentShift(now = new Date()): Shift {
+  const h = now.getHours();
+  return h >= DAY_SHIFT_START && h < NIGHT_SHIFT_START ? "dia" : "noche";
 }
 
 export const ROLE_LABEL: Record<Role, string> = {

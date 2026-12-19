@@ -57,7 +57,7 @@ describe("casos y permisos", () => {
     const caseId = await gerente.as.mutation(api.cases.create, {
       owner: { name: "Ana López" },
       pet,
-      reason: "Vómito",
+      shift: "dia" as const, reason: "Vómito",
       medicoId: medico.userId,
       services: [{ name: "Rayos X", requiresAuth: true }],
     });
@@ -72,11 +72,11 @@ describe("casos y permisos", () => {
     const { asistente, medico } = await setup();
     await expect(
       asistente.as.mutation(api.cases.create, {
-        owner: { name: "X" }, pet, reason: "Y", medicoId: medico.userId, services: [],
+        owner: { name: "X" }, pet, shift: "dia" as const, reason: "Y", medicoId: medico.userId, services: [],
       }),
     ).rejects.toThrow(/permiso/);
     const caseId = await asistente.as.mutation(api.cases.create, {
-      owner: { name: "X" }, pet, reason: "Y", services: [],
+      owner: { name: "X" }, pet, shift: "dia" as const, reason: "Y", services: [],
     });
     await expect(
       asistente.as.mutation(api.cases.assign, { caseId, medicoId: medico.userId }),
@@ -86,7 +86,7 @@ describe("casos y permisos", () => {
   it("solicitado no es autorizado y autorizado no es realizado", async () => {
     const { gerente, medico } = await setup();
     const caseId = await gerente.as.mutation(api.cases.create, {
-      owner: { name: "Ana" }, pet, reason: "Cojera", medicoId: medico.userId,
+      owner: { name: "Ana" }, pet, shift: "dia" as const, reason: "Cojera", medicoId: medico.userId,
       services: [{ name: "Cirugía", requiresAuth: true }],
     });
     const detail = await medico.as.query(api.cases.get, { caseId });
@@ -130,7 +130,7 @@ describe("casos y permisos", () => {
   it("un servicio que pide el médico queda pendiente aunque diga que no requiere", async () => {
     const { gerente, medico } = await setup();
     const caseId = await gerente.as.mutation(api.cases.create, {
-      owner: { name: "Ana" }, pet, reason: "Control", medicoId: medico.userId, services: [],
+      owner: { name: "Ana" }, pet, shift: "dia" as const, reason: "Control", medicoId: medico.userId, services: [],
     });
     await medico.as.mutation(api.services.add, { caseId, name: "Ultrasonido", requiresAuth: false });
     const d = await gerente.as.query(api.cases.get, { caseId });
@@ -140,11 +140,11 @@ describe("casos y permisos", () => {
   it("no se duplica la mascota de un propietario existente y el folio avanza", async () => {
     const { gerente } = await setup();
     const c1 = await gerente.as.mutation(api.cases.create, {
-      owner: { name: "Ana" }, pet, reason: "1", services: [],
+      owner: { name: "Ana" }, pet, shift: "dia" as const, reason: "1", services: [],
     });
     const d1 = await gerente.as.query(api.cases.get, { caseId: c1 });
     const c2 = await gerente.as.mutation(api.cases.create, {
-      ownerId: d1.owner!._id, petId: d1.pet!._id, reason: "2", services: [],
+      ownerId: d1.owner!._id, petId: d1.pet!._id, shift: "dia" as const, reason: "2", services: [],
     });
     const d2 = await gerente.as.query(api.cases.get, { caseId: c2 });
     expect(d2.pet!._id).toBe(d1.pet!._id);
@@ -159,5 +159,24 @@ describe("casos y permisos", () => {
     await expect(
       admin.as.mutation(api.users.setRole, { profileId: mine._id, role: "gerente", active: true }),
     ).rejects.toThrow(/propio/);
+  });
+
+  it("los casos se separan por turno y gerencia puede pasarlos al otro", async () => {
+    const { gerente, medico } = await setup();
+    const base = { owner: { name: "Ana" }, pet, services: [], medicoId: medico.userId };
+    const dia = await gerente.as.mutation(api.cases.create, { ...base, shift: "dia", reason: "A" });
+    const noche = await gerente.as.mutation(api.cases.create, { ...base, shift: "noche", reason: "B" });
+    const ids = async (as: any, shift?: "dia" | "noche") =>
+      (await as.query(api.cases.list, { status: "abierto", shift })).map((c: any) => c._id);
+    expect(await ids(gerente.as, "noche")).toEqual([noche]);
+    expect(await ids(gerente.as, "dia")).toEqual([dia]);
+    expect((await ids(gerente.as)).length).toBe(2);
+    await expect(
+      medico.as.mutation(api.cases.setShift, { caseId: noche, shift: "dia" }),
+    ).rejects.toThrow(/permiso/);
+    await gerente.as.mutation(api.cases.setShift, { caseId: noche, shift: "dia" });
+    expect((await ids(medico.as, "dia")).length).toBe(2);
+    const d = await gerente.as.query(api.cases.get, { caseId: noche });
+    expect(d.events.some((e: any) => e.action.includes("turno de día"))).toBe(true);
   });
 });

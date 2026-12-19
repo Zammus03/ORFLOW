@@ -4,7 +4,7 @@ import { action, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { can } from "./lib/access";
-import { role } from "./schema";
+import { role, staffShift } from "./schema";
 // Importar auth registra el proveedor de contraseñas para estas acciones.
 import "./auth";
 
@@ -52,6 +52,7 @@ export const saveProfile = internalMutation({
     userId: v.id("users"),
     name: v.string(),
     role,
+    shift: v.optional(staffShift),
   },
   handler: async (ctx, args) => {
     await ctx.db.insert("profiles", { ...args, active: true, mustChangePassword: true });
@@ -81,6 +82,7 @@ export const createStaff = action({
     name: v.string(),
     email: v.string(),
     role,
+    shift: v.optional(staffShift),
     tempPassword: v.string(),
   },
   handler: async (ctx, args) => {
@@ -102,6 +104,7 @@ export const createStaff = action({
       userId: user._id as Id<"users">,
       name,
       role: args.role,
+      shift: args.shift,
     });
   },
 });

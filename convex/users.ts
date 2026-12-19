@@ -2,7 +2,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { PERMISSIONS, requirePermission } from "./lib/access";
-import { role } from "./schema";
+import { role, staffShift } from "./schema";
 
 /** Datos del usuario que llama, o null si no ha iniciado sesión. */
 export const me = query({
@@ -22,6 +22,7 @@ export const me = query({
       role: profile?.active ? (profile.role ?? null) : null,
       hasProfile: !!profile,
       mustChangePassword: !!profile?.mustChangePassword,
+      shift: profile?.shift ?? null,
       permissions: PERMISSIONS,
     };
   },
@@ -93,7 +94,7 @@ export const medicos = query({
       .collect();
     return profiles
       .filter((p) => p.active)
-      .map((p) => ({ userId: p.userId, name: p.name }));
+      .map((p) => ({ userId: p.userId, name: p.name, shift: p.shift ?? null }));
   },
 });
 
@@ -101,4 +102,13 @@ export const medicos = query({
 export const setupDone = query({
   args: {},
   handler: async (ctx) => !!(await ctx.db.query("profiles").first()),
+});
+
+export const setShift = mutation({
+  args: { profileId: v.id("profiles"), shift: v.optional(staffShift) },
+  handler: async (ctx, { profileId, shift }) => {
+    await requirePermission(ctx, "administrarUsuarios");
+    if (!(await ctx.db.get(profileId))) throw new ConvexError("No encontré la cuenta.");
+    await ctx.db.patch(profileId, { shift });
+  },
 });

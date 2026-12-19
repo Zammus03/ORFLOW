@@ -8,6 +8,9 @@ import {
   requireCaseAccess,
   requirePermission,
 } from "./lib/access";
+import { shift } from "./schema";
+
+const SHIFT_LABEL = { dia: "día", noche: "noche" } as const;
 
 const caseStatus = v.union(v.literal("abierto"), v.literal("cerrado"), v.literal("archivado"));
 
@@ -43,8 +46,8 @@ async function summarize(ctx: QueryCtx, c: Doc<"cases">) {
  * tiene asignados, aunque pida otros.
  */
 export const list = query({
-  args: { status: caseStatus },
-  handler: async (ctx, { status }) => {
+  args: { status: caseStatus, shift: v.optional(shift) },
+  handler: async (ctx, { status, shift }) => {
     const actor = await requireActor(ctx);
     const docs = can(actor.role, "verTodosLosCasos")
       ? await ctx.db
@@ -59,7 +62,8 @@ export const list = query({
           )
           .order("desc")
           .take(200);
-    return await Promise.all(docs.map((c) => summarize(ctx, c)));
+    const filtered = shift ? docs.filter((c) => c.shift === shift) : docs;
+    return await Promise.all(filtered.map((c) => summarize(ctx, c)));
   },
 });
 
@@ -148,6 +152,7 @@ export const create = mutation({
     reason: v.string(),
     anamnesis: v.optional(v.string()),
     medicoId: v.optional(v.id("users")),
+    shift,
     services: v.array(v.object({ name: v.string(), requiresAuth: v.boolean() })),
   },
   handler: async (ctx, args) => {
@@ -194,12 +199,13 @@ export const create = mutation({
       petId,
       ownerId,
       medicoId: args.medicoId,
+      shift: args.shift,
       reason: args.reason.trim(),
       anamnesis: args.anamnesis?.trim() || undefined,
       status: "abierto",
       createdBy: actor.userId,
     });
-    await logEvent(ctx, actor, caseId, `Creó el caso #${folio}`);
+    await logEvent(ctx, actor, caseId, `Creó el caso #${folio} (turno de ${SHIFT_LABEL[args.shift]})`);
 
     for (const s of args.services) {
       if (!s.name.trim()) continue;
@@ -238,6 +244,19 @@ export const assign = mutation({
     if (medicoId) label = `Asignó el caso a ${(await assertMedico(ctx, medicoId)).name}`;
     await ctx.db.patch(caseId, { medicoId });
     await logEvent(ctx, actor, caseId, label);
+  },
+});
+
+/** Pasar un caso al otro turno (por ejemplo, en el cambio de guardia). */
+export const setShift = mutation({
+  args: { caseId: v.id("cases"), shift },
+  handler: async (ctx, args) => {
+    const actor = await requirePermission(ctx, "asignarMedico");
+    const c = await ctx.db.get(args.caseId);
+    if (!c) throw new ConvexError("El caso no existe.");
+    if (c.shift === args.shift) return;
+    await ctx.db.patch(args.caseId, { shift: args.shift });
+    await logEvent(ctx, actor, args.caseId, `Pasó el caso al turno de ${SHIFT_LABEL[args.shift]}`);
   },
 });
 

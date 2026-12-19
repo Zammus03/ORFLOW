@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { Id } from "../convex/_generated/dataModel";
-import { can, errorText, Me } from "./lib";
+import { can, currentShift, errorText, Me, Shift, SHIFT_LABEL } from "./lib";
 
 type ServiceRow = { name: string; requiresAuth: boolean };
 
@@ -10,7 +10,7 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
   const create = useMutation(api.cases.create);
   const canAssign = can(me, "asignarMedico");
   const medicos = useQuery(api.users.medicos, canAssign ? {} : "skip") as
-    | { userId: Id<"users">; name: string }[]
+    | { userId: Id<"users">; name: string; shift: string | null }[]
     | undefined;
 
   const [search, setSearch] = useState("");
@@ -19,6 +19,7 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
   const [petId, setPetId] = useState<string>("nueva");
   const [microchip, setMicrochip] = useState<"si" | "no" | "desconocido">("desconocido");
   const [services, setServices] = useState<ServiceRow[]>([{ name: "", requiresAuth: false }]);
+  const [shift, setShift] = useState<Shift>(() => currentShift());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -52,6 +53,7 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
         reason: s("reason"),
         anamnesis: s("anamnesis") || undefined,
         medicoId: (s("medicoId") || undefined) as Id<"users"> | undefined,
+        shift,
         services: services.filter((r) => r.name.trim()),
       });
       onCreated(id);
@@ -146,6 +148,13 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
 
       <fieldset>
         <legend>Caso</legend>
+        <label>
+          Turno
+          <select value={shift} onChange={(e) => setShift(e.target.value as Shift)}>
+            <option value="dia">{SHIFT_LABEL.dia}</option>
+            <option value="noche">{SHIFT_LABEL.noche}</option>
+          </select>
+        </label>
         <label>Motivo de consulta<input name="reason" required /></label>
         <label>Anamnesis<textarea name="anamnesis" rows={3} /></label>
         {canAssign && (
@@ -153,8 +162,11 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
             Médico asignado
             <select name="medicoId" defaultValue="">
               <option value="">Asignar después</option>
-              {medicos?.map((m) => (
-                <option key={m.userId} value={m.userId}>{m.name}</option>
+              {sortByShift(medicos, shift).map((m) => (
+                <option key={m.userId} value={m.userId}>
+                  {m.name}
+                  {m.shift ? ` · ${SHIFT_LABEL[m.shift as Shift | "ambos"]}` : ""}
+                </option>
               ))}
             </select>
           </label>
@@ -191,4 +203,13 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
       <button className="primary" disabled={busy}>Guardar caso</button>
     </form>
   );
+}
+
+/** Primero los médicos del turno del caso, luego los demás. */
+export function sortByShift<T extends { shift: string | null; name: string }>(
+  list: T[] | undefined,
+  shift: Shift | undefined,
+): T[] {
+  const rank = (m: T) => (m.shift === shift || m.shift === "ambos" ? 0 : m.shift ? 2 : 1);
+  return [...(list ?? [])].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }

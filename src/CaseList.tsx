@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { Id } from "../convex/_generated/dataModel";
-import { can, Me } from "./lib";
+import { can, currentShift, Me, Shift, SHIFT_LABEL } from "./lib";
 
 type Status = "abierto" | "cerrado" | "archivado";
 type Filter = "todos" | "pendientes" | "sin_medico";
@@ -11,7 +11,14 @@ export function CaseList({ me, onOpen }: { me: Me; onOpen: (id: Id<"cases">) => 
   const [status, setStatus] = useState<Status>("abierto");
   const [filter, setFilter] = useState<Filter>("todos");
   const [text, setText] = useState("");
-  const cases = useQuery(api.cases.list, { status }) as any[] | undefined;
+  // Gerencia empieza viendo el turno en curso; un médico ve todos los suyos.
+  const [shift, setShift] = useState<Shift | "todos">(() =>
+    me.role === "medico" ? "todos" : currentShift(),
+  );
+  const cases = useQuery(api.cases.list, {
+    status,
+    shift: shift === "todos" ? undefined : shift,
+  }) as any[] | undefined;
   const all = can(me, "verTodosLosCasos");
 
   const q = text.trim().toLowerCase();
@@ -41,6 +48,14 @@ export function CaseList({ me, onOpen }: { me: Me; onOpen: (id: Id<"cases">) => 
           onChange={(e) => setText(e.target.value)}
         />
       </div>
+      <div className="chips shifts">
+        {(["dia", "noche", "todos"] as const).map((s) => (
+          <button key={s} className={shift === s ? "on" : ""} onClick={() => setShift(s)}>
+            {s === "todos" ? "Ambos turnos" : `Turno de ${SHIFT_LABEL[s].toLowerCase()}`}
+            {s === currentShift() && " (ahora)"}
+          </button>
+        ))}
+      </div>
       <div className="chips">
         <button className={filter === "todos" ? "on" : ""} onClick={() => setFilter("todos")}>
           Todos ({cases?.length ?? 0})
@@ -69,6 +84,7 @@ export function CaseList({ me, onOpen }: { me: Me; onOpen: (id: Id<"cases">) => 
           <thead>
             <tr>
               <th>Folio</th>
+              <th>Turno</th>
               <th>Mascota</th>
               <th>Propietario</th>
               <th>Motivo</th>
@@ -80,6 +96,7 @@ export function CaseList({ me, onOpen }: { me: Me; onOpen: (id: Id<"cases">) => 
             {shown.map((c) => (
               <tr key={c._id} onClick={() => onOpen(c._id)}>
                 <td>#{c.folio}</td>
+                <td>{c.shift ? SHIFT_LABEL[c.shift as Shift] : "—"}</td>
                 <td>
                   {c.petName} <small className="muted">{c.species}</small>
                 </td>

@@ -9,6 +9,10 @@ export const role = v.union(
   v.literal("asistente"),
 );
 
+export const shift = v.union(v.literal("dia"), v.literal("noche"));
+// "ambos" para quien cubre los dos turnos (gerencia, administración).
+export const staffShift = v.union(v.literal("dia"), v.literal("noche"), v.literal("ambos"));
+
 // Autorización del propietario: independiente de si el servicio se realizó.
 export const authorization = v.union(
   v.literal("no_requiere"),
@@ -29,6 +33,7 @@ export default defineSchema({
     active: v.boolean(),
     // La cuenta la creó un administrador con contraseña temporal.
     mustChangePassword: v.optional(v.boolean()),
+    shift: v.optional(staffShift),
   })
     .index("by_user", ["userId"])
     .index("by_role", ["role"]),
@@ -57,6 +62,8 @@ export default defineSchema({
     petId: v.id("pets"),
     ownerId: v.id("owners"),
     medicoId: v.optional(v.id("users")),
+    // Turno al que pertenece el caso. Los casos anteriores a este campo no lo tienen.
+    shift: v.optional(shift),
     reason: v.string(),
     anamnesis: v.optional(v.string()),
     status: v.union(v.literal("abierto"), v.literal("cerrado"), v.literal("archivado")),
