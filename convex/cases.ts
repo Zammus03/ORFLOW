@@ -72,15 +72,27 @@ export const get = query({
   handler: async (ctx, { caseId }) => {
     const actor = await requireActor(ctx);
     const c = await requireCaseAccess(ctx, actor, caseId);
-    const [pet, owner, services, comments, events] = await Promise.all([
+    const [pet, owner, services, comments, events, media] = await Promise.all([
       ctx.db.get(c.petId),
       ctx.db.get(c.ownerId),
       ctx.db.query("services").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
       ctx.db.query("comments").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
       ctx.db.query("events").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
+      ctx.db.query("media").withIndex("by_case", (q) => q.eq("caseId", caseId)).collect(),
     ]);
     return {
-      case: { ...c, medicoName: await nameOf(ctx, c.medicoId) },
+      case: {
+        ...c,
+        medicoName: await nameOf(ctx, c.medicoId),
+        reportReviewedByName: await nameOf(ctx, c.reportReviewedBy),
+      },
+      media: await Promise.all(
+        media.map(async (m) => ({
+          ...m,
+          url: await ctx.storage.getUrl(m.storageId),
+          uploadedByName: await nameOf(ctx, m.uploadedBy),
+        })),
+      ),
       pet,
       owner,
       services: await Promise.all(

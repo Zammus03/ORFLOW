@@ -21,6 +21,47 @@ export const authorization = v.union(
   v.literal("rechazado"),
 );
 
+const optionalText = v.optional(v.string());
+
+// Anamnesis estructurada: lo que cuenta el propietario.
+export const history = v.object({
+  inicio: optionalText, // desde cuándo y cómo empezó
+  alimentacion: optionalText,
+  apetitoAgua: optionalText,
+  digestivo: optionalText, // vómito, diarrea, heces
+  urinario: optionalText,
+  vacunas: optionalText,
+  desparasitacion: optionalText,
+  medicamentos: optionalText, // lo que toma actualmente
+  antecedentes: optionalText, // enfermedades previas, cirugías
+  alergias: optionalText,
+  ambiente: optionalText, // dentro/fuera de casa, otros animales, viajes
+  reproductivo: optionalText, // esterilizado, último celo
+});
+
+// Examen físico: lo que encuentra el médico.
+export const exam = v.object({
+  peso: optionalText,
+  temperatura: optionalText,
+  frecuenciaCardiaca: optionalText,
+  frecuenciaRespiratoria: optionalText,
+  mucosas: optionalText,
+  tllc: optionalText,
+  hidratacion: optionalText,
+  condicionCorporal: optionalText,
+  ganglios: optionalText,
+  actitud: optionalText,
+  hallazgos: optionalText,
+  diagnostico: optionalText, // presuntivo
+  plan: optionalText,
+});
+
+export const reportStatus = v.union(
+  v.literal("borrador"),
+  v.literal("en_revision"),
+  v.literal("aprobado"),
+);
+
 export default defineSchema({
   ...authTables,
 
@@ -66,6 +107,13 @@ export default defineSchema({
     shift: v.optional(shift),
     reason: v.string(),
     anamnesis: v.optional(v.string()),
+    history: v.optional(history),
+    exam: v.optional(exam),
+    // Gerencia revisa el reporte antes de que se comparta con el propietario.
+    reportStatus: v.optional(reportStatus),
+    reportReviewedBy: v.optional(v.id("users")),
+    reportReviewedAt: v.optional(v.number()),
+    reportReviewNote: v.optional(v.string()),
     status: v.union(v.literal("abierto"), v.literal("cerrado"), v.literal("archivado")),
     createdBy: v.id("users"),
   })
@@ -86,6 +134,16 @@ export default defineSchema({
     performed: v.boolean(),
     performedBy: v.optional(v.id("users")),
     performedAt: v.optional(v.number()),
+  }).index("by_case", ["caseId"]),
+
+  // Videos y fotos que sube el médico (hallazgos, estudios).
+  media: defineTable({
+    caseId: v.id("cases"),
+    storageId: v.id("_storage"),
+    uploadedBy: v.id("users"),
+    description: v.string(),
+    contentType: v.string(),
+    size: v.number(),
   }).index("by_case", ["caseId"]),
 
   comments: defineTable({

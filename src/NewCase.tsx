@@ -156,7 +156,7 @@ export function NewCase({ me, onCreated }: { me: Me; onCreated: (id: Id<"cases">
           </select>
         </label>
         <label>Motivo de consulta<input name="reason" required /></label>
-        <label>Anamnesis<textarea name="anamnesis" rows={3} /></label>
+        <label>Lo que cuenta el propietario (opcional, el médico completa la anamnesis después)<textarea name="anamnesis" rows={3} /></label>
         {canAssign && (
           <label>
             Médico asignado

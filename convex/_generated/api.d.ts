@@ -11,6 +11,7 @@
 import type * as accounts from "../accounts.js";
 import type * as auth from "../auth.js";
 import type * as cases from "../cases.js";
+import type * as clinical from "../clinical.js";
 import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
 import type * as services from "../services.js";
@@ -26,6 +27,7 @@ declare const fullApi: ApiFromModules<{
   accounts: typeof accounts;
   auth: typeof auth;
   cases: typeof cases;
+  clinical: typeof clinical;
   http: typeof http;
   "lib/access": typeof lib_access;
   services: typeof services;

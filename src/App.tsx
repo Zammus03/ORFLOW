@@ -9,6 +9,7 @@ import { CaseDetail } from "./CaseDetail";
 import { NewCase } from "./NewCase";
 import { Users } from "./Users";
 import { ChangePassword } from "./ChangePassword";
+import { Report } from "./Report";
 import { can, Me, ROLE_LABEL } from "./lib";
 
 export default function App() {
@@ -27,7 +28,7 @@ export default function App() {
   );
 }
 
-type View = { name: "cases" } | { name: "new" } | { name: "case"; id: Id<"cases"> } | { name: "users" } | { name: "password" };
+type View = { name: "cases" } | { name: "new" } | { name: "case"; id: Id<"cases"> } | { name: "users" } | { name: "password" } | { name: "report"; id: Id<"cases"> };
 
 function Shell() {
   const me = useQuery(api.users.me, {}) as Me | null | undefined;
@@ -43,7 +44,7 @@ function Shell() {
 
   return (
     <div className="app">
-      <header>
+      <header className="no-print">
         <button className="brand" onClick={() => setView({ name: "cases" })}>
           OrFlow
         </button>
@@ -88,7 +89,14 @@ function Shell() {
         ) : view.name === "new" ? (
           <NewCase me={me} onCreated={(id) => setView({ name: "case", id })} />
         ) : view.name === "case" ? (
-          <CaseDetail me={me} caseId={view.id} onBack={() => setView({ name: "cases" })} />
+          <CaseDetail
+            me={me}
+            caseId={view.id}
+            onBack={() => setView({ name: "cases" })}
+            onOpenReport={() => setView({ name: "report", id: view.id })}
+          />
+        ) : view.name === "report" ? (
+          <Report caseId={view.id} onBack={() => setView({ name: "case", id: view.id })} />
         ) : view.name === "users" ? (
           <Users />
         ) : (

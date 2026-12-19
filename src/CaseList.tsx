@@ -105,6 +105,8 @@ export function CaseList({ me, onOpen }: { me: Me; onOpen: (id: Id<"cases">) => 
                 {all && <td>{c.medicoName ?? <span className="tag warn">Sin asignar</span>}</td>}
                 <td>
                   {c.servicesDone}/{c.servicesTotal} hechos
+                  {c.reportStatus === "en_revision" && <span className="tag warn">Reporte por revisar</span>}
+                  {c.reportStatus === "aprobado" && <span className="tag">Reporte aprobado</span>}
                   {c.servicesPendingAuth > 0 && (
                     <span className="tag warn">{c.servicesPendingAuth} por autorizar</span>
                   )}

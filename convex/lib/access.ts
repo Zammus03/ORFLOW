@@ -19,6 +19,9 @@ export const PERMISSIONS = {
   registrarAutorizacion: ["admin", "gerente"],
   marcarRealizado: ["admin", "medico"],
   comentar: ["admin", "gerente", "medico", "asistente"],
+  // Anamnesis, examen físico, videos y enviar el reporte a revisión.
+  registrarClinica: ["admin", "medico"],
+  revisarReporte: ["admin", "gerente"],
   cambiarEstadoCaso: ["admin", "gerente"],
   administrarUsuarios: ["admin"],
 } as const satisfies Record<string, readonly Role[]>;

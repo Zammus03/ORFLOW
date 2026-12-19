@@ -9,6 +9,8 @@ export type Permission =
   | "registrarAutorizacion"
   | "marcarRealizado"
   | "comentar"
+  | "registrarClinica"
+  | "revisarReporte"
   | "cambiarEstadoCaso"
   | "administrarUsuarios";
 

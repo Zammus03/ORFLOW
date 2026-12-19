@@ -21,7 +21,12 @@ fue **solicitado**, **autorizado** por el propietario y **realizado**.
 - Servicios por caso con autorización del propietario independiente de la
   realización. Gerencia anota cómo respondió el propietario (llamada,
   WhatsApp, firma).
-- Comentarios en el caso e historial de quién cambió qué y cuándo.
+- Turno de día o de noche en cada caso y en cada persona del equipo.
+- Anamnesis estructurada y examen físico que llena el médico, notas de
+  evolución, y videos o fotos de lo que encontró.
+- Reporte clínico del caso para imprimir o guardar en PDF. El médico lo envía
+  a revisión y gerencia lo aprueba antes de compartirlo; aprobado queda fijo.
+- Historial de quién cambió qué y cuándo.
 - Los casos se cierran o archivan, no se borran.
 
 ## Quién puede hacer qué
@@ -37,7 +42,10 @@ solo escondiendo botones.
 | Agregar / solicitar servicios | ✓ | ✓ | ✓ (queda pendiente) | |
 | Registrar autorización del propietario | ✓ | ✓ | | |
 | Marcar servicio realizado | ✓ | | ✓ (si está autorizado) | |
-| Comentar | ✓ | ✓ | ✓ | ✓ |
+| Agregar notas de evolución | ✓ | ✓ | ✓ | ✓ |
+| Llenar anamnesis y examen físico, subir videos | ✓ | | ✓ (sus casos) | |
+| Enviar el reporte a revisión | ✓ | | ✓ (sus casos) | |
+| Aprobar, devolver o reabrir el reporte | ✓ | ✓ | | |
 | Cerrar o archivar casos | ✓ | ✓ | | |
 | Dar de alta usuarios, roles y contraseñas | ✓ | | | |
 

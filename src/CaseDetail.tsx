@@ -4,10 +4,11 @@ import { api } from "../convex/_generated/api";
 import { Id } from "../convex/_generated/dataModel";
 import { AUTH_LABEL, can, errorText, fmtAge, fmtDate, Me, Shift, SHIFT_LABEL } from "./lib";
 import { sortByShift } from "./NewCase";
+import { ExamCard, HistoryCard, MediaCard, ReportBar } from "./Clinical";
 
 type AuthValue = keyof typeof AUTH_LABEL;
 
-export function CaseDetail({ me, caseId, onBack }: { me: Me; caseId: Id<"cases">; onBack: () => void }) {
+export function CaseDetail({ me, caseId, onBack, onOpenReport }: { me: Me; caseId: Id<"cases">; onBack: () => void; onOpenReport: () => void }) {
   const data = useQuery(api.cases.get, { caseId }) as any | undefined;
   const medicos = useQuery(api.users.medicos, can(me, "asignarMedico") ? {} : "skip") as
     | { userId: Id<"users">; name: string; shift: string | null }[]
@@ -35,7 +36,7 @@ export function CaseDetail({ me, caseId, onBack }: { me: Me; caseId: Id<"cases">
   }
 
   if (data === undefined) return <p className="muted">Cargando…</p>;
-  const { case: c, pet, owner, services, comments, events } = data;
+  const { case: c, pet, owner, services, comments, events, media } = data;
   const open = c.status === "abierto";
   const managesAuth = can(me, "registrarAutorizacion");
 
@@ -107,15 +108,14 @@ export function CaseDetail({ me, caseId, onBack }: { me: Me; caseId: Id<"cases">
         </div>
         <h3>Motivo</h3>
         <p>{c.reason}</p>
-        {c.anamnesis && (
-          <>
-            <h3>Anamnesis</h3>
-            <p className="pre">{c.anamnesis}</p>
-          </>
-        )}
       </div>
 
       {error && <p className="error">{error}</p>}
+
+      <ReportBar me={me} c={c} run={run} onOpenReport={onOpenReport} />
+      <HistoryCard me={me} c={c} run={run} />
+      <ExamCard me={me} c={c} run={run} />
+      <MediaCard me={me} c={c} media={media} run={run} />
 
       <div className="card">
         <h3>Servicios</h3>
@@ -188,7 +188,8 @@ export function CaseDetail({ me, caseId, onBack }: { me: Me; caseId: Id<"cases">
       </div>
 
       <div className="card">
-        <h3>Comentarios</h3>
+        <h3>Notas de evolución</h3>
+        <p className="muted small">Todo lo que se anote aquí aparece en el reporte final.</p>
         {comments.map((m: any) => (
           <p key={m._id}>
             <strong>{m.userName}</strong> <small className="muted">{fmtDate(m._creationTime)}</small>
@@ -206,8 +207,8 @@ export function CaseDetail({ me, caseId, onBack }: { me: Me; caseId: Id<"cases">
               });
             }}
           >
-            <textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Escribe un comentario" />
-            <button disabled={!comment.trim()}>Comentar</button>
+            <textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Escribe una nota (evolución, indicaciones, cambios)" />
+            <button disabled={!comment.trim()}>Agregar nota</button>
           </form>
         )}
       </div>
