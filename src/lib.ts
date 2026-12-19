@@ -18,6 +18,7 @@ export type Me = {
   name: string;
   role: Role | null;
   hasProfile: boolean;
+  mustChangePassword: boolean;
   permissions: Record<Permission, readonly Role[]>;
 };
 

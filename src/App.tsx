@@ -8,6 +8,7 @@ import { CaseList } from "./CaseList";
 import { CaseDetail } from "./CaseDetail";
 import { NewCase } from "./NewCase";
 import { Users } from "./Users";
+import { ChangePassword } from "./ChangePassword";
 import { can, Me, ROLE_LABEL } from "./lib";
 
 export default function App() {
@@ -26,7 +27,7 @@ export default function App() {
   );
 }
 
-type View = { name: "cases" } | { name: "new" } | { name: "case"; id: Id<"cases"> } | { name: "users" };
+type View = { name: "cases" } | { name: "new" } | { name: "case"; id: Id<"cases"> } | { name: "users" } | { name: "password" };
 
 function Shell() {
   const me = useQuery(api.users.me, {}) as Me | null | undefined;
@@ -63,13 +64,20 @@ function Shell() {
           <span>
             {me.name} {me.role && <small>· {ROLE_LABEL[me.role]}</small>}
           </span>
+          <button className="link" onClick={() => setView({ name: "password" })}>
+            Contraseña
+          </button>
           <button className="link" onClick={() => void signOut()}>
             Salir
           </button>
         </div>
       </header>
       <main>
-        {!me.role ? (
+        {me.mustChangePassword ? (
+          <ChangePassword forced />
+        ) : view.name === "password" ? (
+          <ChangePassword forced={false} />
+        ) : !me.role ? (
           <div className="card">
             <h2>Tu cuenta está lista</h2>
             <p>

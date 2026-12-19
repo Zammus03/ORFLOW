@@ -9,8 +9,10 @@ fue **solicitado**, **autorizado** por el propietario y **realizado**.
 ## Qué hace esta primera versión
 
 - Inicio de sesión con correo y contraseña.
-- La **primera cuenta** que se crea queda como administrador. Las demás quedan
-  sin rol hasta que el administrador se lo asigne en **Usuarios**.
+- La **primera cuenta** que se crea queda como administrador. Después, el
+  administrador da de alta al equipo en **Usuarios** (nombre, correo, rol y
+  contraseña temporal). Cada persona cambia su contraseña la primera vez que
+  entra. Si alguien la olvida, el administrador le genera una nueva.
 - Registro de propietario, mascota (edad en años/meses, aproximada, microchip
   sí/no/no se sabe) y caso con folio automático. Se puede reutilizar un
   propietario y una mascota ya registrados para no duplicar expedientes.
@@ -37,7 +39,7 @@ solo escondiendo botones.
 | Marcar servicio realizado | ✓ | | ✓ (si está autorizado) | |
 | Comentar | ✓ | ✓ | ✓ | ✓ |
 | Cerrar o archivar casos | ✓ | ✓ | | |
-| Administrar usuarios y roles | ✓ | | | |
+| Dar de alta usuarios, roles y contraseñas | ✓ | | | |
 
 ## Cómo correrla en tu computadora
 

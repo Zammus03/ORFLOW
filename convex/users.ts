@@ -21,6 +21,7 @@ export const me = query({
       name: profile?.name ?? user?.name ?? "",
       role: profile?.active ? (profile.role ?? null) : null,
       hasProfile: !!profile,
+      mustChangePassword: !!profile?.mustChangePassword,
       permissions: PERMISSIONS,
     };
   },
@@ -94,4 +95,10 @@ export const medicos = query({
       .filter((p) => p.active)
       .map((p) => ({ userId: p.userId, name: p.name }));
   },
+});
+
+/** Si ya hay administrador, la pantalla de inicio deja de ofrecer registro. */
+export const setupDone = query({
+  args: {},
+  handler: async (ctx) => !!(await ctx.db.query("profiles").first()),
 });

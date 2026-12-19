@@ -1,11 +1,15 @@
 import { FormEvent, useState } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
+import { useQuery } from "convex/react";
+import { api } from "../convex/_generated/api";
 
 export function Login() {
   const { signIn } = useAuthActions();
   const [flow, setFlow] = useState<"signIn" | "signUp">("signIn");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Con un administrador ya creado, las cuentas las da de alta él.
+  const setupDone = useQuery(api.users.setupDone, {});
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -55,13 +59,18 @@ export function Login() {
         <button className="primary" disabled={busy}>
           {flow === "signIn" ? "Entrar" : "Crear cuenta"}
         </button>
+        {setupDone === false && (
         <button
           type="button"
           className="link"
           onClick={() => setFlow(flow === "signIn" ? "signUp" : "signIn")}
         >
-          {flow === "signIn" ? "¿No tienes cuenta? Regístrate" : "Ya tengo cuenta"}
+          {flow === "signIn" ? "Primera vez: crear la cuenta del administrador" : "Ya tengo cuenta"}
         </button>
+        )}
+        {setupDone && (
+          <p className="muted small">¿No tienes cuenta u olvidaste tu contraseña? Pídesela al administrador.</p>
+        )}
       </form>
     </div>
   );

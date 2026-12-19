@@ -78,3 +78,6 @@ textarea + button { margin-top: 8px; }
   main { padding: 12px; }
   th:nth-child(4), td:nth-child(4) { display: none; }
 }
+.ok { color: var(--brand); }
+.notice { background: #e8f3f1; border-color: #b7dcd5; }
+.narrow { max-width: 440px; }

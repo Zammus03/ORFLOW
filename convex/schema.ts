@@ -27,6 +27,8 @@ export default defineSchema({
     name: v.string(),
     role: v.optional(role),
     active: v.boolean(),
+    // La cuenta la creó un administrador con contraseña temporal.
+    mustChangePassword: v.optional(v.boolean()),
   })
     .index("by_user", ["userId"])
     .index("by_role", ["role"]),
