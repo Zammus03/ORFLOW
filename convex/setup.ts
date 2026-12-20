@@ -1,4 +1,4 @@
-import { createAccount } from "@convex-dev/auth/server";
+import { createAccount, invalidateSessions, modifyAccountCredentials } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -81,5 +81,35 @@ export const createStaffFromCli = internalAction({
       createdBy: adminId,
     });
     return `Cuenta creada para ${email}.`;
+  },
+});
+
+export const userByEmail = internalQuery({
+  args: { email: v.string() },
+  handler: async (ctx, { email }) => {
+    const user = await ctx.db.query("users").withIndex("email", (q) => q.eq("email", email)).first();
+    if (!user) return null;
+    const profile = await ctx.db.query("profiles").withIndex("by_user", (q) => q.eq("userId", user._id)).unique();
+    return { userId: user._id, profileId: profile?._id ?? null };
+  },
+});
+
+/**
+ * Restablece la contraseña de cualquier cuenta desde la terminal (por ejemplo,
+ * si el único administrador la olvidó). Queda como temporal.
+ *
+ *   npx convex run setup:resetPasswordFromCli '{"email":"…","password":"…"}' --prod
+ */
+export const resetPasswordFromCli = internalAction({
+  args: { email: v.string(), password: v.string() },
+  handler: async (ctx, args) => {
+    if (args.password.length < 8) throw new ConvexError("La contraseña debe tener al menos 8 caracteres.");
+    const email = args.email.trim().toLowerCase();
+    const found = await ctx.runQuery(internal.setup.userByEmail, { email });
+    if (!found) throw new ConvexError("No encontré esa cuenta.");
+    await modifyAccountCredentials(ctx, { provider: "password", account: { id: email, secret: args.password } });
+    await invalidateSessions(ctx, { userId: found.userId });
+    if (found.profileId) await ctx.runMutation(internal.accounts.setMustChange, { profileId: found.profileId, value: true });
+    return `Contraseña restablecida para ${email}.`;
   },
 });
